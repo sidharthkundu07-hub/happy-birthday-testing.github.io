@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Happy Birthday — A Special Greeting</title>
+  <meta name="description" content="A modern, professional and responsive birthday greeting page with animation, music and personalization." />
+  <style>
+    :root{
+      --bg-1: #0f172a; /* slate-900 */
+      --bg-2: #1f2937; /* slate-800 */
+      --accent: #ff6fa3; /* pink */
+      --accent-2: #7c5cff; /* violet */
+      --muted: #cbd5e1;
+      --glass: rgba(255,255,255,0.06);
+      --card: rgba(255,255,255,0.04);
+      --max-width: 1100px;
+      --radius: 16px;
+      --ease: cubic-bezier(.2,.9,.2,1);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%;}
+    body{
+      margin:0;
+      font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+      background: radial-gradient(1200px 600px at 10% 10%, rgba(124,92,255,0.12), transparent 10%),
+                  radial-gradient(1000px 500px at 90% 90%, rgba(255,111,163,0.08), transparent 10%),
+                  linear-gradient(180deg,var(--bg-1), var(--bg-2));
+      color:var(--muted);
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:32px;
+    }
+
+    /* Page frame */
+    .shell{
+      width:100%;
+      max-width:var(--max-width);
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:calc(var(--radius) + 8px);
+      box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+      overflow:hidden;
+      display:grid;
+      grid-template-columns: 1fr 420px;
+      gap:24px;
+    }
+
+    /* Responsive */
+    @media (max-width:980px){
+      .shell{grid-template-columns:1fr;}
+    }
+
+    /* Left - main greeting */
+    .main{
+      padding:48px;
+      display:flex;
+      flex-direction:column;
+      gap:20px;
+      min-height:420px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent 40%);
+    }
+
+    .brand{
+      display:flex;align-items:center;gap:12px;
+    }
+    .logo{
+      height:48px;width:48px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent-2));
+      display:flex;align-items:center;justify-content:center;color:white;font-weight:700;box-shadow:0 6px 18px rgba(124,92,255,0.18);
+    }
+    .brand h6{margin:0;font-size:14px;color:#e6eefc}
+
+    h1{
+      margin:0;font-family:'Pacifico', cursive, Inter; color:white; font-size:48px; line-height:1.02;
+      text-shadow: 0 6px 30px rgba(124,92,255,0.14), 0 2px 6px rgba(0,0,0,0.6);
+    }
+
+    .subtitle{
+      margin:0;color:#dbeafe;font-size:16px;max-width:70%;
+    }
+
+    /* Cake card */
+    .hero-row{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+    .card{
+      background:var(--card);
+      border-radius:12px;padding:18px;display:flex;gap:16px;align-items:center;min-width:220px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.02), 0 8px 20px rgba(2,6,23,0.6);
+    }
+
+    .cake-img{width:120px;height:120px;border-radius:12px;object-fit:cover;flex-shrink:0;}
+
+    .card .meta{display:flex;flex-direction:column;gap:6px}
+    .card .meta strong{color:white;font-size:18px}
+    .card .meta span{font-size:13px;color:var(--muted)}
+
+    /* Controls */
+    .controls{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+    .btn{
+      background:linear-gradient(90deg,var(--accent),var(--accent-2));border:none;color:white;padding:10px 16px;border-radius:10px;cursor:pointer;font-weight:600;box-shadow:0 8px 18px rgba(124,92,255,0.18);
+      transition:transform .18s var(--ease), box-shadow .18s var(--ease), opacity .18s;
+    }
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);box-shadow:none}
+    .btn:active{transform:translateY(1px)}
+
+    /* Right column - sidebar */
+    .sidebar{
+      padding:28px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-left:1px solid rgba(255,255,255,0.02);display:flex;flex-direction:column;gap:18px;align-items:stretch;
+    }
+
+    .panel{background:var(--glass);padding:16px;border-radius:12px}
+    .panel h4{margin:0 0 8px 0;color:#f8faff}
+    .panel p{margin:0;color:var(--muted);font-size:14px}
+
+    /* Countdown */
+    .countdown{display:flex;gap:8px;align-items:center}
+    .countdown .unit{background:rgba(255,255,255,0.03);padding:12px 10px;border-radius:10px;min-width:64px;text-align:center}
+    .unit strong{display:block;color:white;font-size:20px}
+    .unit span{font-size:12px;color:var(--muted)}
+
+    /* Notes */
+    .note{font-size:14px;color:var(--muted);line-height:1.5}
+
+    /* Photo frame */
+    .photo-frame{width:100%;height:200px;border-radius:10px;overflow:hidden;display:block}
+    .photo-frame img{width:100%;height:100%;object-fit:cover;display:block}
+
+    /* Footer / actions */
+    .actions{display:flex;gap:10px;align-items:center}
+    .small{font-size:13px;color:var(--muted)}
+
+    /* Confetti canvas overlay */
+    canvas#confetti{position:fixed;inset:0;pointer-events:none;z-index:60}
+
+    /* Accessibility focus */
+    :focus{outline:2px dashed rgba(124,92,255,0.6);outline-offset:3px}
+
+    /* Tiny responsive tweaks */
+    @media (max-width:540px){
+      h1{font-size:34px}
+      .card{min-width:unset;width:100%}
+    }
+  </style>
+</head>
+<body>
+  <div class="shell" role="main">
+    <!-- LEFT: Greeting and primary content -->
+    <section class="main" aria-labelledby="greeting-heading">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">HB</div>
+        <div>
+          <h6 style="margin:0">Professional Greeting</h6>
+          <div style="font-size:12px;color:var(--muted)">Clean • Responsive • Accessible</div>
+        </div>
+      </div>
+
+      <h1 id="greeting-heading">Happy Birthday, <span id="personName">Saanvi</span> 🎉</h1>
+      <p class="subtitle">Wishing you a year filled with new adventures, incredible achievements, and endless joy. Here's a little page made just for you.</p>
+
+      <div class="hero-row">
+        <div class="card" aria-hidden="true">
+          <img src="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?q=80&w=600&auto=format&fit=crop&ixlib=rb-4.0.3&s=9da3d7d7b3e4a5a2f2d2f6c4b9a1f1a6" alt="Birthday cake" class="cake-img">
+          <div class="meta">
+            <strong>Make a wish</strong>
+            <span>Tap the button to start the celebration</span>
+          </div>
+        </div>
+
+        <div style="flex:1;min-width:220px">
+          <div style="display:flex;gap:10px;align-items:center;justify-content:space-between">
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <button class="btn" id="surpriseBtn" aria-live="polite">🎁 Start Celebration</button>
+              <button class="btn ghost" id="musicToggle">🎵 Toggle Music</button>
+            </div>
+            <div class="small">Made with ❤️</div>
+          </div>
+
+          <p class="note">You can personalize the name, change the photo, and swap the song. The site is responsive — try it on mobile for a nice mobile-friendly layout.</p>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap">
+        <div class="panel" style="flex:1;min-width:220px">
+          <h4>Personal Message</h4>
+          <p id="personalMsg">Dear <strong>Saanvi</strong>, may your day be as wonderful as you are. Cheers to many more!</p>
+        </div>
+
+        <div class="panel" style="width:260px">
+          <h4>Share</h4>
+          <p class="small">Share this page with friends and family. They can add messages and join the celebration.</p>
+          <div style="margin-top:10px;display:flex;gap:8px">
+            <button class="btn ghost" id="copyLink">Copy Link</button>
+            <button class="btn" id="downloadCard">Download</button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT: Sidebar -->
+    <aside class="sidebar" aria-label="Sidebar with countdown and photo">
+      <div class="panel">
+        <h4>Countdown</h4>
+        <div class="countdown" aria-live="polite" id="countdownWrap">
+          <div class="unit"><strong id="days">--</strong><span>Days</span></div>
+          <div class="unit"><strong id="hours">--</strong><span>Hours</span></div>
+          <div class="unit"><strong id="minutes">--</strong><span>Minutes</span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h4>Photo</h4>
+        <div class="photo-frame" id="photoFrame">
+          <img src="https://images.unsplash.com/photo-1519744792095-2f2205e87b6f?q=80&w=600&auto=format&fit=crop&ixlib=rb-4.0.3&s=b1a1b3e6e3f5a8a9e0f3d2e1b2a3d4c5" alt="Profile photo">
+        </div>
+      </div>
+
+      <div class="panel">
+        <h4>Notes</h4>
+        <p class="small">Tip: Click <strong>Start Celebration</strong> to play a short animation and confetti. Use the Toggle Music to play or pause the background song.</p>
+      </div>
+
+      <div style="margin-top:auto;display:flex;gap:8px;flex-direction:column">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="small">Contact</div>
+          <div style="font-size:12px;color:var(--muted)">example@domain.com</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+          <button class="btn ghost" id="openMessages">View Messages</button>
+          <button class="btn" id="addMessageBtn">Add Message</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <audio id="bgMusic" src="https://cdn.pixabay.com/download/audio/2021/08/04/audio_0d2e7d2f03.mp3?filename=happy-birthday-110343.mp3" preload="none"></audio>
+  <canvas id="confetti"></canvas>
+
+  <script>
+    // Basic interactions: name personalization, countdown, music, confetti, copy link
+    (function(){
+      const nameEl = document.getElementById('personName');
+      const personalMsg = document.getElementById('personalMsg');
+      const surpriseBtn = document.getElementById('surpriseBtn');
+      const musicToggle = document.getElementById('musicToggle');
+      const bgMusic = document.getElementById('bgMusic');
+      const copyLink = document.getElementById('copyLink');
+      const downloadCard = document.getElementById('downloadCard');
+      const addMessageBtn = document.getElementById('addMessageBtn');
+
+      // Simple prompt personalization (non-blocking)
+      function personalize(){
+        const q = new URLSearchParams(location.search).get('name');
+        if(q){
+          const decoded = decodeURIComponent(q);
+          nameEl.textContent = decoded;
+          personalMsg.innerHTML = `Dear <strong>${decoded}</strong>, may your day be as wonderful as you are.`;
+        }
+      }
+      personalize();
+
+      // Countdown to provided date (by default today)
+      const targetDate = new Date();
+      // If you want a specific date: uncomment next line and set date
+      // const targetDate = new Date('2025-10-23T00:00:00');
+      function updateCountdown(){
+        const now = new Date();
+        let diff = Math.max(0, targetDate - now);
+        const days = Math.floor(diff / (1000*60*60*24));
+        diff -= days * (1000*60*60*24);
+        const hours = Math.floor(diff / (1000*60*60));
+        diff -= hours * (1000*60*60);
+        const minutes = Math.floor(diff / (1000*60));
+        document.getElementById('days').textContent = String(days).padStart(2,'0');
+        document.getElementById('hours').textContent = String(hours).padStart(2,'0');
+        document.getElementById('minutes').textContent = String(minutes).padStart(2,'0');
+      }
+      updateCountdown();
+      setInterval(updateCountdown, 60*1000);
+
+      // Music toggle
+      let musicPlaying = false;
+      musicToggle.addEventListener('click', ()=>{
+        if(!musicPlaying){bgMusic.play();musicPlaying=true;musicToggle.textContent='⏸️ Pause Music'}
+        else{bgMusic.pause();musicPlaying=false;musicToggle.textContent='🎵 Toggle Music'}
+      });
+
+      // Surprise button: confetti + brief animation
+      surpriseBtn.addEventListener('click', ()=>{
+        startConfetti();
+        // Gentle pulse animation
+        surpriseBtn.animate([{transform:'scale(1)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],{duration:900,easing:'ease-out'});
+        surpriseBtn.textContent = '🎉 Enjoy!';
+        // play short chime
+        const s = new Audio('https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg');
+        s.play();
+      });
+
+      // Copy link: include current page with name param
+      copyLink.addEventListener('click', async ()=>{
+        const name = nameEl.textContent;
+        const url = new URL(location.href);
+        url.searchParams.set('name', name);
+        try{ await navigator.clipboard.writeText(url.toString()); alert('Link copied to clipboard'); }
+        catch(e){ prompt('Copy this link', url.toString()); }
+      });
+
+      // Download snapshot (simple approach: open print dialog)
+      downloadCard.addEventListener('click', ()=>{
+        window.print();
+      });
+
+      // Add message example (simple prompt to append as alert)
+      addMessageBtn.addEventListener('click', ()=>{
+        const msg = prompt('Write your message for ' + nameEl.textContent + ':');
+        if(msg) alert('Thanks! Message added: "' + msg + '" (This demo shows it via alert — integrate with backend to save)');
+      });
+
+      // Open messages: demo
+      document.getElementById('openMessages').addEventListener('click', ()=>{
+        alert('No saved messages in this demo. Use the "Add Message" button to simulate.');
+      });
+
+      // Simple confetti implementation
+      function startConfetti(){
+        const canvas = document.getElementById('confetti');
+        if(!canvas) return;
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        const ctx = canvas.getContext('2d');
+        const pieces = [];
+        const colors = ['#ff6fa3','#7c5cff','#ffd166','#6ef3b8','#ffffff'];
+        for(let i=0;i<160;i++){
+          pieces.push({x:Math.random()*canvas.width, y:Math.random()*-canvas.height, size:Math.random()*8+4, speed:Math.random()*2+1, color:colors[Math.floor(Math.random()*colors.length)], rot:Math.random()*360, rotSpeed:(Math.random()-0.5)*6});
+        }
+        let running=true; let frames=0;
+        function draw(){
+          ctx.clearRect(0,0,canvas.width,canvas.height);
+          for(const p of pieces){
+            p.y += p.speed; p.rot += p.rotSpeed;
+            ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot*Math.PI/180);
+            ctx.fillStyle = p.color; ctx.fillRect(-p.size/2,-p.size/2,p.size,p.size*0.6);
+            ctx.restore();
+            if(p.y>canvas.height+50){ p.y = -50; p.x = Math.random()*canvas.width; }
+          }
+          frames++; if(frames>420) running=false; // stop after a while
+          if(running) requestAnimationFrame(draw);
+          else ctx.clearRect(0,0,canvas.width,canvas.height);
+        }
+        draw();
+      }
+
+      // Accessibility: prefers-reduced-motion
+      const prm = window.matchMedia('(prefers-reduced-motion: reduce)');
+      if(prm.matches){ document.getElementById('confetti').style.display='none'; }
+
+      // Simple URL param name setter fallback: if user double clicks name, prompt to change
+      nameEl.addEventListener('dblclick', ()=>{
+        const n = prompt('Set name', nameEl.textContent);
+        if(n) { nameEl.textContent = n; personalMsg.innerHTML = `Dear <strong>${n}</strong>, may your day be as wonderful as you are.`; }
+      });
+
+      // small utility to avoid autoplay surprises: only preload on first user gesture
+      document.addEventListener('click', function once(){ bgMusic.preload='auto'; document.removeEventListener('click', once); });
+
+    })();
+  </script>
+</body>
+</html>
