@@ -1,32 +1,37 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="locked">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>After March</title>
-<meta name="description" content="A year planner that protects your board exams now and remembers everything else for later.">
+<meta name="description" content="A private planner.">
 <meta name="theme-color" content="#0f3d46">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
+<form id="gate" autocomplete="off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 9 9l4 6 8-11"/><circle cx="21" cy="4" r="2.2"/></svg><h1>After March</h1><label for="code">Enter your code</label><input id="code" type="password" inputmode="numeric" maxlength="12" required autocomplete="off"><button class="btn">Open</button><p id="gmsg" role="alert"></p></form>
 <a class="skip" href="#main">Skip to content</a>
 <header>
   <a class="logo" href="#today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 9 9l4 6 8-11"/><circle cx="21" cy="4" r="2.2"/></svg>After March</a>
   <nav aria-label="Main">
-    <a href="#today">Today</a><a href="#year">Year</a><a href="#goals">Goals</a><a href="#ideas">Ideas</a><a href="#backup">Backup</a>
+    <a href="#today">Today</a><a href="#study">Study</a><a href="#goals">Goals</a><a href="#year">Year</a><a href="#more">More</a>
   </nav>
 </header>
 <main id="main" tabindex="-1"></main>
 <footer><p>© <span id="yr">2026</span> After March. All rights reserved.</p><p>Your plan is stored only on this device. No account, no tracking.</p></footer>
 <div id="toast" role="status" aria-live="polite" hidden><span></span><button type="button" data-a="undo">Undo</button></div>
+<div id="timer" role="timer" hidden></div>
 <dialog id="dlg" aria-labelledby="dlgT"></dialog>
 <noscript>After March needs JavaScript turned on.</noscript>
-<script src="plan.js"></script>
-<script src="app.js"></script>
+<script src="plan.js?v=2"></script>
+<script src="tips.js?v=2"></script>
+<script src="planner.js?v=2"></script>
+<script src="study.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
