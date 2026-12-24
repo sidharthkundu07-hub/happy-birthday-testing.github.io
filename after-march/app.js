@@ -118,7 +118,7 @@ const makeViews = () => ({
       n = gap(ex.exam); h = n === 0 ? `${esc(ex.name)} paper today` : `${n === 1 ? 'day' : 'days'} until ${esc(ex.name)}`;
       sub = `${gap(end) === n ? 'This is your last board paper.' : `Last paper in ${gap(end)} days.`}`;
       side = `<div class="stats"><div><strong>${done} of ${day.length}</strong><span>blocks done today</span><div class="prog" style="--c:var(--hot)"><i style="width:${day.length ? done / day.length * 100 : 0}%"></i></div></div><div><strong>${count(run, 'day')}</strong><span>study streak</span></div>${study.bars()}</div>`;
-      blocks = `${study.rateNudge()}${study.todayList()}</div><div>${todoBlock()}${habitBlock()}${study.mistakesDue()}${lateBlock}${rest.length ? `<section><h2>Cannot wait for March</h2><p class="soft">Small jobs. Do them in a break, then go back.</p>${list(rest)}</section>` : ''}<section class="tip"><h2>Tip for today</h2><p>${esc(study.tipOfDay())}</p><a href="#tips">All study tips</a></section>`;
+      blocks = `${study.rateNudge()}${study.todayList()}</div><div>${todoBlock()}${habitBlock()}${study.cardsDue()}${study.mistakesDue()}${lateBlock}${rest.length ? `<section><h2>Cannot wait for March</h2><p class="soft">Small jobs. Do them in a break, then go back.</p>${list(rest)}</section>` : ''}<section class="tip"><h2>Tip for today</h2><p>${esc(study.tipOfDay())}</p><a href="#tips">All study tips</a></section>`;
     } else {
       const wk = all.filter(x => gap(x.p.d) >= 0 && gap(x.p.d) <= 7), mo = all.filter(x => gap(x.p.d) > 7 && gap(x.p.d) <= 30);
       n = nextBig ? gap(nextBig.p.d) : 0; h = nextBig ? `${n === 1 ? 'day' : 'days'} until ${esc(nextBig.p.t)}` : 'Nothing left on the plan';
@@ -178,7 +178,7 @@ function render() {
   main.innerHTML = views[v](g);
   const tab = $('.tabs [aria-current]'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft - 60;
   if (last === h) for (const [i, v] of drafts) if ($('#' + i)) $('#' + i).value = v;
-  document.querySelectorAll('nav a').forEach(a => a.hash === '#' + (v === 'goal' ? 'goals' : ['syllabus', 'scores', 'mistakes', 'tips', 'setup'].includes(v) ? 'study' : ['ideas', 'backup'].includes(v) ? 'more' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('nav a').forEach(a => a.hash === '#' + (v === 'goal' ? 'goals' : ['cards', 'paper', 'syllabus', 'scores', 'mistakes', 'tips', 'setup'].includes(v) ? 'study' : ['ideas', 'backup'].includes(v) ? 'more' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (last !== h) { if (last) { scrollTo(0, 0); main.focus({ preventScroll: true }); } last = h; }
   else if (keep) $(keep, main)?.focus({ preventScroll: true });
   $('#yr').textContent = new Date().getFullYear();
@@ -215,8 +215,11 @@ function calendar() {
 /* ---------- focus timer: keeps its end time, so it survives a reload or a locked phone ---------- */
 const bar = $('#timer'), TK = KEY + '-timer';
 let T = null, beat = 0, audio;
+const wakeAudio = () => { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {} };
+const beep = () => { try { [0, .35, .7].forEach(d => { const o = audio.createOscillator(), v = audio.createGain(); o.frequency.value = 660; v.gain.value = .15; o.connect(v).connect(audio.destination); o.start(audio.currentTime + d); o.stop(audio.currentTime + d + .2); }); } catch {} };
+const quiet = fn => { past = null; fn(); save(); render(); };
 const timer$ = {
-  start(t) { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {} T = { id: t.id, label: t.label, end: Date.now() + t.min * 6e4, left: 0, rang: false }; timer$.keep(); },
+  start(t) { wakeAudio(); T = { id: t.id, label: t.label, end: Date.now() + t.min * 6e4, left: 0, rang: false }; timer$.keep(); },
   keep() { try { T ? sessionStorage.setItem(TK, JSON.stringify(T)) : sessionStorage.removeItem(TK); } catch {} clearInterval(beat); if (T && !T.left) beat = setInterval(timer$.show, 500); timer$.show(true); },
   stopFor(id) { if (T?.id === id) { T = null; timer$.keep(); } },
   show(full) {
@@ -224,7 +227,7 @@ const timer$ = {
     const ms = T.left || T.end - Date.now(), over = ms <= 0, s = Math.max(0, Math.ceil(ms / 1000)), txt = over ? 'Time is up' : `${s >= 3600 ? Math.floor(s / 3600) + ':' : ''}${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
     if (full === true || over && !T.rang) bar.innerHTML = `<div><strong></strong><span>${esc(T.label)}</span></div>${over ? '' : `<button class="btn" type="button" data-a="pauseTimer">${T.left ? 'Resume' : 'Pause'}</button>`}<button class="btn main" type="button" data-a="doneTimer">Done</button><button class="btn quiet" type="button" data-a="stopTimer">Stop</button>`;
     $('strong', bar).textContent = txt; document.title = over ? 'Time is up' : `${txt} ${T.label}`;
-    if (over && !T.rang) { T.rang = true; timer$.keep(); clearInterval(beat); try { [0, .35, .7].forEach(d => { const o = audio.createOscillator(), v = audio.createGain(); o.frequency.value = 660; v.gain.value = .15; o.connect(v).connect(audio.destination); o.start(audio.currentTime + d); o.stop(audio.currentTime + d + .2); }); } catch {} }
+    if (over && !T.rang) { T.rang = true; timer$.keep(); clearInterval(beat); beep(); }
   }
 };
 
@@ -281,7 +284,7 @@ async function decrypt(pin) {
 }
 function start(text) {
   PLAN = JSON.parse(text);
-  study ??= makeStudy({ get S() { return S; }, esc, uid, today, gap, plus, nice, fmt, count, change, ask, isDate, render, toast, timer: timer$ });
+  study ??= makeStudy({ get S() { return S; }, esc, uid, today, gap, plus, nice, fmt, count, change, ask, isDate, render, toast, quiet, beep, wakeAudio, acts, timer: timer$ });
   views ??= makeViews(); for (const k in study.acts) acts[k] = study.acts[k];
   load(); S.todos = S.todos.filter(t => !t.done || t.done === today()); study.sync(); save();
   document.documentElement.classList.remove('locked'); gate.hidden = true; render();

@@ -133,6 +133,20 @@ const Planner = (() => {
     const more = setTimes(fill(subs, d, cap, dates[0], squeeze(st, subs, d, cap)), start).map((b, i) => ({ ...b, id: `b${num(d)}-${now}-${i}`, done: false }));
     return [...done, ...more];
   }
-  return { run, today, left, toLearn, units, NEED, PAPER, BLOCK, clock, mins, active, plus, num };
+  /* Keeps the n units of unfinished work that matter most, in their planned order. */
+  function keepBest(st, d, blocks, n, now) {
+    const subs = active(st), done = blocks.filter(b => b.done), open = blocks.filter(b => !b.done);
+    const value = b => { const s = subs.find(s => s.id === b.s); if (!s) return 0; const cs = s.chapters.filter(c => b.cs.includes(c.id)), w = cs.reduce((n, c) => n + weight(c), 0) / Math.max(1, cs.length);
+      const soon = [s.exam, s.pre].filter(x => x > d && num(x) - num(d) <= 2).length ? 200 : 0;
+      return soon + w + (b.kind === 'learn' ? 60 + (cs.some(c => c.got) ? 15 : 0) : b.kind === 'paper' ? 40 : 0); };
+    const keep = new Set(), seen = {}; let room = n;
+    while (room > 0) {                                   /* a second block on the same subject counts for less */
+      const b = open.filter(b => !keep.has(b) && units(b) <= room).sort((a, b) => value(b) / (1 + (seen[b.s] || 0)) - value(a) / (1 + (seen[a.s] || 0)))[0];
+      if (!b) break; keep.add(b); seen[b.s] = (seen[b.s] || 0) + 1; room -= units(b);
+    }
+    const start = Math.max(dayShape(st, d, subs.some(s => s.exam === d)).start, Math.ceil(now / 15) * 15);
+    return [...done, ...setTimes(open.filter(b => keep.has(b)), start)];
+  }
+  return { run, today, keepBest, left, toLearn, units, NEED, PAPER, BLOCK, clock, mins, active, plus, num };
 })();
 if (typeof module !== 'undefined') module.exports = Planner;
