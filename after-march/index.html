@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>After March</title>
+<meta name="description" content="A year planner that protects your board exams now and remembers everything else for later.">
+<meta name="theme-color" content="#0f3d46">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="logo" href="#today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 9 9l4 6 8-11"/><circle cx="21" cy="4" r="2.2"/></svg>After March</a>
+  <nav aria-label="Main">
+    <a href="#today">Today</a><a href="#year">Year</a><a href="#goals">Goals</a><a href="#ideas">Ideas</a><a href="#backup">Backup</a>
+  </nav>
+</header>
+<main id="main" tabindex="-1"></main>
+<footer><p>© <span id="yr">2026</span> After March. All rights reserved.</p><p>Your plan is stored only on this device. No account, no tracking.</p></footer>
+<div id="toast" role="status" aria-live="polite" hidden><span></span><button type="button" data-a="undo">Undo</button></div>
+<dialog id="dlg" aria-labelledby="dlgT"></dialog>
+<noscript>After March needs JavaScript turned on.</noscript>
+<script src="plan.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
