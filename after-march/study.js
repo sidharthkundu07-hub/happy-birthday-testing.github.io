@@ -8,35 +8,37 @@ function makeStudy(h) {
   const WHY = ['Did not know it', 'Silly slip', 'Forgot it', 'Ran out of time'], BOX = [1, 3, 7, 16];
   const hm = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
   const mins = b => b.kind === 'paper' ? P.PAPER : P.BLOCK;
-  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  const nowMin = () => { const d = new Date(); const m = d.getHours() * 60 + d.getMinutes(); return m < 180 ? m + 1440 : m; };
   const exams = () => P.active(st()).filter(s => s.exam).sort((a, b) => a.exam < b.exam ? -1 : 1);
   const nextExam = () => exams().find(s => gap(s.exam) >= 0);
   const blockName = b => { const s = subject(b.s); return b.kind === 'paper' ? `${s?.name || ''} sample paper` : b.cs.map(id => s?.chapters.find(c => c.id === id)?.n).filter(Boolean).join(', ') || s?.name || ''; };
 
   /* ----- data ----- */
-  const fresh = list => ({ v: 1, rated: false, subjects: list.map(s => ({ ...s, papers: 0, lastPaper: '', chapters: s.chapters.map(([n, m], i) => ({ id: `${s.id}-${i}`, n, m, lv: 2, got: 0, rev: 0, last: '' })) })),
-    schoolDays: [1, 2, 3, 4, 5], holidayTill: '2027-01-03', leaveFrom: '2027-02-01', startFree: '08:30', startSchool: '16:30', perFree: 8, perSchool: 5, bed: '22:30', off: [], day: { d: '', blocks: [] }, log: {}, scores: [], mistakes: [] });
+  const fresh = list => ({ v: 2, by: '2027-01-03', rated: false, subjects: list.map(s => ({ pre: '', ...s, papers: 0, lastPaper: '', chapters: s.chapters.map(([n, m], i) => ({ id: `${s.id}-${i}`, n, m, lv: 2, got: 0, rev: 0, last: '' })) })),
+    schoolDays: [1, 2, 3, 4, 5], holidayTill: '2027-01-03', leaveFrom: '2027-02-01', startFree: '08:30', startSchool: '16:30', perFree: 14, perSchool: 7, bed: '01:00', off: [], day: { d: '', blocks: [] }, log: {}, scores: [], mistakes: [] });
   function clean(x, list) {
     const f = fresh(list); if (!x || typeof x !== 'object' || !Array.isArray(x.subjects)) return f;
     const arr = v => Array.isArray(v) ? v.filter(i => i && typeof i === 'object') : [], str = (v, d = '') => typeof v === 'string' ? v : d, int = (v, a, b, d) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d;
     const id = v => /^[\w-]{1,60}$/.test(v) ? v : uid(), date = (v, d = '') => isDate(v) ? v : d, time = (v, d) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : d;
     const o = { ...f, rated: x.rated === true };
-    o.subjects = arr(x.subjects).map(s => ({ id: id(s.id), name: str(s.name, 'Subject'), color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#17616b', exam: date(s.exam), on: s.on === true, max: int(s.max, 1, 200, 80), papers: int(s.papers, 0, 999, 0), lastPaper: date(s.lastPaper),
+    o.subjects = arr(x.subjects).map(s => ({ id: id(s.id), name: str(s.name, 'Subject'), color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#17616b', exam: date(s.exam), pre: date(s.pre), on: s.on === true, max: int(s.max, 1, 200, 80), papers: int(s.papers, 0, 999, 0), lastPaper: date(s.lastPaper),
       chapters: arr(s.chapters).map(c => ({ id: id(c.id), n: str(c.n, 'Chapter'), m: int(c.m, 1, 80, 5), lv: [1, 2, 3].includes(c.lv) ? c.lv : 2, got: int(c.got, 0, 99, 0), rev: int(c.rev, 0, 999, 0), last: date(c.last) })) }));
     o.schoolDays = Array.isArray(x.schoolDays) ? x.schoolDays.filter(n => Number.isInteger(n) && n >= 0 && n < 7) : f.schoolDays;
-    for (const k of ['holidayTill', 'leaveFrom']) o[k] = date(x[k], f[k]);
+    for (const k of ['holidayTill', 'leaveFrom', 'by']) o[k] = date(x[k], f[k]);
     for (const k of ['startFree', 'startSchool', 'bed']) o[k] = time(x[k], f[k]);
-    o.perFree = int(x.perFree, 0, 10, 8); o.perSchool = int(x.perSchool, 0, 8, 5); o.off = Array.isArray(x.off) ? x.off.filter(isDate) : [];
+    o.perFree = int(x.perFree, 0, 15, 14); o.perSchool = int(x.perSchool, 0, 9, 7); o.off = Array.isArray(x.off) ? x.off.filter(isDate) : [];
     const known = b => o.subjects.some(s => s.id === b.s) && KIND[b.kind];
     o.day = { d: date(x.day?.d), blocks: arr(x.day?.blocks).filter(known).map(b => ({ id: id(b.id), s: b.s, kind: b.kind, cs: Array.isArray(b.cs) ? b.cs.map(String) : [], t: time(b.t, '09:00'), done: b.done === true, prev: b.prev && typeof b.prev === 'object' ? b.prev : null })) };
     o.log = Object.fromEntries(Object.entries(x.log && typeof x.log === 'object' ? x.log : {}).filter(([d, m]) => isDate(d) && Number.isFinite(m) && m > 0));
     o.scores = arr(x.scores).filter(p => isDate(p.d) && Number.isFinite(p.got) && Number.isFinite(p.max) && p.max > 0).map(p => ({ id: id(p.id), s: str(p.s), d: p.d, got: p.got, max: p.max }));
     o.mistakes = arr(x.mistakes).filter(m => str(m.t)).map(m => ({ id: id(m.id), s: str(m.s), t: m.t, fix: str(m.fix), why: WHY.includes(m.why) ? m.why : WHY[0], box: int(m.box, 0, 4, 0), due: date(m.due, today()) }));
+    if (x.v !== 2) { o.bed = f.bed; o.perFree = Math.max(o.perFree, f.perFree); o.perSchool = Math.max(o.perSchool, f.perSchool); o.fix = true; }   /* later nights, earlier finish */
+    if (x.fix === true) o.fix = true;
     return o;
   }
   const over = () => { const e = exams(); return !e.length || gap(e.at(-1).exam) < 0; };
   function replan() { const s = st(), d = today(), done = s.day.d === d ? s.day.blocks.filter(b => b.done) : []; s.day = { d, blocks: P.today(s, d, nowMin(), done) }; }
-  const ensure = () => { if (st().day.d !== today()) { replan(); return true; } return false; };
+  const ensure = () => { if (st().fix || st().day.d !== today()) { delete st().fix; replan(); return true; } return false; };
   /* Keeps the exam dates on the Board exams goal, the year view and the calendar file in step with Set up. */
   function sync() {
     const g = h.S.goals.find(g => g.id === 'boards'); if (!g) return;
@@ -76,16 +78,17 @@ function makeStudy(h) {
       if (over()) return page('study', 'Boards are done', 'Nothing left to plan here. Your next steps are on Today and Goals.', '');
       const { days, late } = P.run(st(), today(), st().day), show = allDays ? days : days.slice(0, 15);
       const papers = days.reduce((n, d) => n + d.blocks.filter(b => b.kind === 'paper' && !b.done).length, 0), time = days.reduce((n, d) => n + d.blocks.filter(b => !b.done).reduce((n, b) => n + mins(b), 0), 0);
-      const lastLearn = days.filter(d => d.blocks.some(b => b.kind === 'learn')).at(-1);
+      const lastLearn = days.filter(d => d.blocks.some(b => b.kind === 'learn' && !b.done)).at(-1);
       return page('study', 'Your boards timetable', 'Rebuilt every day from what you actually finished, so a missed block is moved, never lost.', `${rateNudge()}
         ${late.length ? `<p class="note bad"><b>Not enough time as set.</b> ${esc(late.map(l => `${l.s}: ${count(l.n, 'chapter')}`).join(', '))} would not be fully covered before the exam. Add study blocks in <a href="#setup">Set up</a>, or re-rate chapters you already know.</p>` : ''}
-        <dl class="facts"><div><dt>Study time left</dt><dd>${Math.round(time / 60)} hours</dd></div><div><dt>Full papers planned</dt><dd>${papers}</dd></div><div><dt>First round of syllabus ends</dt><dd>${lastLearn ? fmt(lastLearn.d, { day: 'numeric', month: 'short' }) : 'Done'}</dd></div></dl>
+        ${lastLearn && lastLearn.d > st().by && today() <= st().by ? `<p class="note bad"><b>The syllabus does not fit before ${nice(st().by)}.</b> New chapters run on until ${nice(lastLearn.d)}. Add blocks in <a href="#setup">Set up</a>, or mark chapters you already know as Strong.</p>` : ''}
+        <dl class="facts"><div><dt>Study time left</dt><dd>${Math.round(time / 60)} hours</dd></div><div><dt>Full papers planned</dt><dd>${papers}</dd></div><div><dt>Syllabus finished on</dt><dd>${lastLearn ? fmt(lastLearn.d, { day: 'numeric', month: 'short' }) : 'Done'}</dd></div></dl>
         ${show.map(dayRow).join('')}<div class="row noprint" style="margin-top:20px">${days.length > 15 ? `<button class="btn main" type="button" data-a="allDays">${allDays ? 'Show two weeks' : `Show all ${days.length} days`}</button>` : ''}<button class="btn" type="button" data-a="print">Print timetable</button></div>`);
     },
     syllabus() {
-      return page('syllabus', 'Syllabus', 'Be strict. Strong means you could answer any question on it tomorrow. Weak chapters get more time.', P.active(st()).map(s => { const got = s.chapters.filter(c => !P.left(c)).length;
+      return page('syllabus', 'Syllabus', 'Be strict. Strong means you could answer any question on it tomorrow. Weak chapters get more time.', P.active(st()).map(s => { const got = s.chapters.filter(c => !P.toLearn(st(), c, today())).length;
         return `<section class="subj" style="--c:${s.color}"><div class="row apart"><div><h2>${esc(s.name)}</h2><p class="soft small">${got} of ${s.chapters.length} chapters covered, ${count(s.papers, 'paper')} done</p></div><button class="btn quiet" type="button" data-a="chNew" data-id="${s.id}">Add chapter</button></div><div class="prog" role="img" aria-label="${got} of ${s.chapters.length} covered"><i style="width:${s.chapters.length ? got / s.chapters.length * 100 : 0}%"></i></div>
-        <ul>${s.chapters.map(c => `<li class="chap"><div><b>${esc(c.n)}</b><div class="meta"><span>About ${count(c.m, 'mark')}</span><span>${P.left(c) ? `${count(P.left(c), 'block')} to learn` : `Covered, recalled ${count(c.rev, 'time')}`}</span></div></div><div class="seg" role="group" aria-label="How well you know ${esc(c.n)}">${[1, 2, 3].map(v => `<button type="button" data-a="lv" data-id="${c.id}" data-v="${v}" aria-pressed="${c.lv === v}">${LV[v]}</button>`).join('')}</div><button class="btn quiet" type="button" data-a="chEdit" data-id="${c.id}" aria-label="Edit ${esc(c.n)}">Edit</button></li>`).join('')}</ul></section>`; }).join('') + '<p class="soft small" style="margin-top:28px">Marks per chapter are estimates used to decide what comes first. Check the chapter list against your school\'s syllabus.</p>');
+        <ul>${s.chapters.map(c => `<li class="chap"><div><b>${esc(c.n)}</b><div class="meta"><span>About ${count(c.m, 'mark')}</span><span>${P.toLearn(st(), c, today()) ? (c.got ? 'Started' : 'Not started') : `Covered, recalled ${count(c.rev, 'time')}`}</span></div></div><div class="seg" role="group" aria-label="How well you know ${esc(c.n)}">${[1, 2, 3].map(v => `<button type="button" data-a="lv" data-id="${c.id}" data-v="${v}" aria-pressed="${c.lv === v}">${LV[v]}</button>`).join('')}</div><button class="btn quiet" type="button" data-a="chEdit" data-id="${c.id}" aria-label="Edit ${esc(c.n)}">Edit</button></li>`).join('')}</ul></section>`; }).join('') + '<p class="soft small" style="margin-top:28px">Marks per chapter are estimates used to decide what comes first. Check the chapter list against your school\'s syllabus.</p>');
     },
     scores() {
       const L = st().scores, rows = P.active(st()).map(s => { const r = L.filter(p => p.s === s.id).sort((a, b) => a.d < b.d ? -1 : 1), last = r.slice(-3); return { s, r, avg: last.length ? last.reduce((n, p) => n + p.got / p.max, 0) / last.length * 100 : null }; });
@@ -105,13 +108,13 @@ function makeStudy(h) {
     },
     setup() {
       const s = st(), opt = (n, m, v) => Array.from({ length: m - n + 1 }, (_, i) => `<option ${i + n === v ? 'selected' : ''}>${i + n}</option>`).join('');
-      return page('setup', 'Set up', 'Change anything here and the whole timetable is rebuilt.', `<form data-f="setup" class="cols" style="margin-top:20px"><section><h2>Subjects and exam dates</h2><p class="soft small">Dates are from the published CBSE Class 10 date sheet. Match them with your admit card.</p><ul>${s.subjects.map(x => `<li class="sub" style="--c:${x.color}"><label class="chk"><input type="checkbox" name="on-${x.id}" id="on-${x.id}" ${x.on ? 'checked' : ''}><span>${esc(x.name)}</span></label><input type="date" name="ex-${x.id}" id="ex-${x.id}" aria-label="${esc(x.name)} exam date" value="${x.exam}" min="2026-12-01" max="2030-01-01" required></li>`).join('')}</ul></section>
-        <section><h2>Your days</h2><p class="soft small">One block is 50 minutes of work and a 10 minute break.</p><div class="two"><label for="pf">Blocks on a free day<select id="pf" name="perFree">${opt(0, 10, s.perFree)}</select></label><label for="ps">Blocks on a school day<select id="ps" name="perSchool">${opt(0, 8, s.perSchool)}</select></label><label for="sf">Start on a free day<input id="sf" type="time" name="startFree" value="${s.startFree}" required></label><label for="ss">Start on a school day<input id="ss" type="time" name="startSchool" value="${s.startSchool}" required></label><label for="ht">Winter holidays until<input id="ht" type="date" name="holidayTill" value="${s.holidayTill}" required></label><label for="lf">Study leave from<input id="lf" type="date" name="leaveFrom" value="${s.leaveFrom}" required></label><label for="bd">Stop studying by<input id="bd" type="time" name="bed" value="${s.bed}" required></label></div>
+      return page('setup', 'Set up', 'Change anything here and the whole timetable is rebuilt.', `<form data-f="setup" class="cols" style="margin-top:20px"><section><h2>Subjects and exam dates</h2><p class="soft small">Dates are from the published CBSE Class 10 date sheet. Match them with your admit card. Add your pre-board dates too, and the two days before each one go mostly to that subject.</p><ul>${s.subjects.map(x => `<li class="sub" style="--c:${x.color}"><label class="chk"><input type="checkbox" name="on-${x.id}" id="on-${x.id}" ${x.on ? 'checked' : ''}><span>${esc(x.name)}</span></label><label for="pre-${x.id}">Pre-board<input type="date" name="pre-${x.id}" id="pre-${x.id}" value="${x.pre}" min="2026-12-01" max="2030-01-01"></label><label for="ex-${x.id}">Board<input type="date" name="ex-${x.id}" id="ex-${x.id}" aria-label="${esc(x.name)} exam date" value="${x.exam}" min="2026-12-01" max="2030-01-01" required></label></li>`).join('')}</ul></section>
+        <section><h2>Your days</h2><p class="soft small">One block is 50 minutes of work and a 10 minute break.</p><div class="two"><label for="pf">Blocks on a free day<select id="pf" name="perFree">${opt(0, 15, s.perFree)}</select></label><label for="ps">Blocks on a school day<select id="ps" name="perSchool">${opt(0, 9, s.perSchool)}</select></label><label for="sf">Start on a free day<input id="sf" type="time" name="startFree" value="${s.startFree}" required></label><label for="ss">Start on a school day<input id="ss" type="time" name="startSchool" value="${s.startSchool}" required></label><label for="ht">Winter holidays until<input id="ht" type="date" name="holidayTill" value="${s.holidayTill}" required></label><label for="lf">Study leave from<input id="lf" type="date" name="leaveFrom" value="${s.leaveFrom}" required></label><label for="by">Finish the syllabus by<input id="by" type="date" name="by" value="${s.by}" required></label><label for="bd">Stop studying by<input id="bd" type="time" name="bed" value="${s.bed}" required></label></div>
         <fieldset><legend>School days</legend><div class="row">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<label class="chk" for="sd${i}"><input type="checkbox" id="sd${i}" name="sd${i}" ${s.schoolDays.includes(i) ? 'checked' : ''}><span>${d}</span></label>`).join('')}</div></fieldset>
         <label for="of">Days off<textarea id="of" name="off" rows="3" placeholder="One date per line, like 2027-01-26">${s.off.join('\n')}</textarea></label><button class="btn main">Save and rebuild</button></section></form>`);
     }
   };
-  const dayRow = ({ d, exams, blocks }) => `<section class="dayrow ${exams.length ? 'isexam' : ''}"><h3>${d === today() ? 'Today' : fmt(d, { weekday: 'short' })}<br><span>${fmt(d, { day: 'numeric', month: 'short' })}</span></h3><div>${exams.length ? `<p class="exam">${esc(exams.map(s => s.name).join(' and '))} board paper, 10:30</p>` : ''}${blocks.length ? `<ol>${blocks.map(b => `<li style="--c:${subject(b.s)?.color}" class="${b.done ? 'done' : ''}"><time>${b.t}</time><span class="dot"></span><span><b>${esc(blockName(b))}</b> <span class="soft">${KIND[b.kind]}</span></span></li>`).join('')}</ol>` : exams.length ? '' : '<p class="soft">Off</p>'}</div></section>`;
+  const dayRow = ({ d, exams, blocks }) => { const pre = P.active(st()).filter(s => s.pre === d); return `<section class="dayrow ${exams.length || pre.length ? 'isexam' : ''}"><h3>${d === today() ? 'Today' : fmt(d, { weekday: 'short' })}<br><span>${fmt(d, { day: 'numeric', month: 'short' })}</span></h3><div>${pre.length ? `<p class="exam">${esc(pre.map(s => s.name).join(' and '))} pre-board</p>` : ''}${exams.length ? `<p class="exam">${esc(exams.map(s => s.name).join(' and '))} board paper, 10:30</p>` : ''}${blocks.length ? `<ol>${blocks.map(b => `<li style="--c:${subject(b.s)?.color}" class="${b.done ? 'done' : ''}"><time>${b.t}</time><span class="dot"></span><span><b>${esc(blockName(b))}</b> <span class="soft">${KIND[b.kind]}</span></span></li>`).join('')}</ol>` : exams.length ? '' : '<p class="soft">Off</p>'}</div></section>`; };
 
   /* ----- actions ----- */
   const findCh = id => { for (const s of st().subjects) { const c = s.chapters.find(c => c.id === id); if (c) return { s, c }; } return {}; };
@@ -150,8 +153,8 @@ function makeStudy(h) {
   function saveSetup(form) {
     const f = Object.fromEntries(new FormData(form)), bad = f.off.split('\n').map(x => x.trim()).filter(x => x && !isDate(x));
     if (bad.length) return h.toast(`Write days off like 2027-01-26. Could not read: ${bad[0]}`);
-    change('Timetable rebuilt', () => { const s = st(); s.subjects.forEach(x => { x.on = !!f[`on-${x.id}`]; if (isDate(f[`ex-${x.id}`])) x.exam = f[`ex-${x.id}`]; });
-      for (const k of ['startFree', 'startSchool', 'bed', 'holidayTill', 'leaveFrom']) s[k] = f[k]; s.perFree = +f.perFree; s.perSchool = +f.perSchool;
+    change('Timetable rebuilt', () => { const s = st(); s.subjects.forEach(x => { x.on = !!f[`on-${x.id}`]; if (isDate(f[`ex-${x.id}`])) x.exam = f[`ex-${x.id}`]; x.pre = isDate(f[`pre-${x.id}`]) ? f[`pre-${x.id}`] : ''; });
+      for (const k of ['startFree', 'startSchool', 'bed', 'holidayTill', 'leaveFrom', 'by']) s[k] = f[k]; s.perFree = +f.perFree; s.perSchool = +f.perSchool;
       s.schoolDays = [0, 1, 2, 3, 4, 5, 6].filter(i => f[`sd${i}`]); s.off = f.off.split('\n').map(x => x.trim()).filter(isDate); replan(); sync(); });
     location.hash = 'study';
   }

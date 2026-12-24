@@ -113,3 +113,5 @@ section.dayrow{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px 20p
  .blk{grid-template-columns:46px 40px minmax(0,1fr)}.blk .go{grid-column:3;justify-self:start;margin:8px 0 0}.chap{grid-template-columns:minmax(0,1fr) auto}.chap .seg{justify-self:start;grid-column:1;grid-row:2}.chap .btn{grid-row:2;margin:0}.tipgrid{columns:1}
  section.dayrow{grid-template-columns:64px minmax(0,1fr);gap:8px 10px}.sub{grid-template-columns:minmax(0,1fr) 150px}.two{gap:0 10px}}
 @media print{header,footer,.tabs,.noprint,.note,#toast,#timer{display:none!important}:root{color-scheme:light}body{padding:0}.dayrow{break-inside:avoid;padding:6px 0!important}.dayrow ol{grid-template-columns:1fr 1fr}.dayrow li{font-size:11px}}
+.sub{grid-template-columns:minmax(0,1fr) 150px 150px}.sub label:not(.chk){margin:0;font-size:14px}.facts dt{max-width:22ch}
+@media(max-width:1000px){.sub{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.sub .chk{grid-column:1/-1}}

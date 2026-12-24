@@ -10,7 +10,8 @@ const DAY = 864e5;
 /* ---------- dates: plain YYYY-MM-DD in the person's own day ---------- */
 const pad = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const today = () => iso(new Date());
+/* The day turns over at 3 am, so studying past midnight still counts as the same day. */
+const NIGHT = 3 * 36e5, today = () => iso(new Date(Date.now() - NIGHT));
 const num = d => Date.parse(d + 'T00:00:00Z') / DAY;
 const gap = d => num(d) - num(today());
 const plus = (d, n) => new Date((num(d) + n) * DAY).toISOString().slice(0, 10);

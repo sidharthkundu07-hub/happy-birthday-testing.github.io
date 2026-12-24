@@ -1,6 +1,6 @@
 /* Newest version when online, saved copy when offline. */
-const CACHE = 'after-march-2';
-const FILES = ['./', 'index.html', 'styles.css?v=2', 'plan.js?v=2', 'tips.js?v=2', 'planner.js?v=2', 'study.js?v=2', 'app.js?v=2', 'manifest.webmanifest', 'fonts/schibsted-grotesk.woff2', 'icons/icon-192.png'];
+const CACHE = 'after-march-3';
+const FILES = ['./', 'index.html', 'styles.css?v=3', 'plan.js?v=3', 'tips.js?v=3', 'planner.js?v=3', 'study.js?v=3', 'app.js?v=3', 'manifest.webmanifest', 'fonts/schibsted-grotesk.woff2', 'icons/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('after-march-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

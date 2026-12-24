@@ -7,17 +7,21 @@ const Planner = (() => {
   const BLOCK = 50, GAP = 10, MEAL = 30, PAPER = 250;
   const NEED = { 1: 3, 2: 2, 3: 1 }, AGAIN = [3, 8, 16, 25];
   const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
-  const clock = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const clock = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const units = b => b.kind === 'paper' ? 4 : 1;
-  const left = c => Math.max(0, NEED[c.lv] - c.got);
+  const left = c => Math.max(0, NEED[c.lv] - (c.cut || 0) - c.got);
+  /* What the syllabus screen shows: after the finish date, one block counts as covered. */
+  const toLearn = (st, c, d) => d > st.by && c.got ? 0 : left(c);
   const active = st => st.subjects.filter(s => s.on);
   const isFree = (st, d) => d <= st.holidayTill || d >= st.leaveFrom || !st.schoolDays.includes(new Date(num(d) * DAY).getUTCDay());
 
   function fits(start, bed) { let t = start, n = 0; while (t + BLOCK <= bed) { n++; t += BLOCK + GAP; if (n % 3 === 0) t += MEAL; } return n; }
+  /* A stop time before 4 am means after midnight. The night before a board paper always ends by 22:30. */
+  const bedOf = (st, d) => { const b = mins(st.bed), late = b < 240 ? b + 1440 : b; return active(st).some(s => s.exam === plus(d, 1)) ? Math.min(late, 1350) : late; };
   function dayShape(st, d, examDay) {
     const free = isFree(st, d), start = examDay ? 960 : mins(free ? st.startFree : st.startSchool);
     const want = st.off.includes(d) ? 0 : examDay ? 3 : free ? st.perFree : st.perSchool;
-    return { free, start, cap: Math.min(want, fits(start, mins(st.bed))) };
+    return { free, start, cap: Math.min(want, fits(start, bedOf(st, d))) };
   }
   /* A paper starts as near 10:30 as the day allows, the same time as the real one. */
   function setTimes(blocks, start) {
@@ -35,7 +39,20 @@ const Planner = (() => {
   const since = (d, last) => last ? num(d) - num(last) : 99;
   const weight = c => c.m * (4 - c.lv);
 
-  function fill(subs, d, cap, first) {
+  /* Makes the syllabus fit before the finish date. If time is short, the lightest chapters get one block
+     instead of two, never none. Returns how many blocks a day can go to recall. */
+  function squeeze(st, subs, d, cap) {
+    const cs = subs.filter(s => s.exam > d).flatMap(s => s.chapters); cs.forEach(c => c.cut = 0);
+    if (d > st.by) { cs.forEach(c => { if (c.got) c.cut = NEED[c.lv]; }); return null; }
+    const share = x => { const g = Math.min(...subs.filter(s => s.pre > x).map(s => num(s.pre) - num(x)), 99); return g === 1 ? 0 : g === 2 ? .4 : 1; };   /* time a pre-board leaves for new work */
+    let room = Math.floor(cap * share(d)); for (let x = plus(d, 1); x <= st.by; x = plus(x, 1)) room += Math.floor(dayShape(st, x, false).cap * share(x));
+    const aim = Math.floor(room * .85); let need = cs.reduce((n, c) => n + left(c), 0);
+    const order = [...cs].sort((a, b) => weight(a) - weight(b));
+    for (let again = true; need > aim && again;) { again = false; for (const c of order) if (need > aim && left(c) && c.got + left(c) > 1) { c.cut++; need--; again = true; } }
+    return Math.max(0, Math.min(Math.ceil(cap * .35), Math.floor(cap * (room - need) / Math.max(1, room))));
+  }
+
+  function fill(subs, d, cap, first, recall = null) {
     const out = [], used = {}, seen = {}, coming = subs.filter(s => s.exam > d && s.chapters.length).sort((a, b) => a.exam < b.exam ? -1 : 1);
     if (!coming.length || cap < 1) return out;
     let room = cap;
@@ -60,16 +77,21 @@ const Planner = (() => {
       return out;
     }
 
+    const pre = coming.filter(s => s.pre > d).sort((a, b) => a.pre < b.pre ? -1 : 1)[0], preIn = pre ? num(pre.pre) - num(d) : 99;
+    if (preIn <= 2) {                                    /* the two days before a pre-board belong mostly to it */
+      const cs = [...pre.chapters].sort((a, b) => since(d, b.last) * weight(b) - since(d, a.last) * weight(a)), n = Math.min(cs.length, preIn === 1 ? cap : Math.ceil(cap / 2));
+      for (let i = 0; i < n; i++) add(pre, 'final', cs.filter((_, j) => j % n === i));
+    }
     const all = coming.flatMap(s => s.chapters.map(c => ({ s, c })));
     const todo = all.reduce((n, x) => n + left(x.c), 0), total = all.reduce((n, x) => n + NEED[x.c.lv], 0);
     const lastAny = coming.map(s => s.lastPaper).sort().pop();
-    if (num(first) - num(d) <= 28 && room >= 4 && since(d, lastAny) >= (todo / total > .3 ? 4 : 2)) {
+    if (recall === null && preIn > 2 && num(first) - num(d) <= 28 && room >= 4 && since(d, lastAny) >= (todo / total > .3 ? 4 : 2)) {
       const ready = s => s.chapters.reduce((n, c) => n + left(c), 0) / s.chapters.length;
       add([...coming].sort((a, b) => (a.papers + ready(a)) - (b.papers + ready(b)) || (a.exam < b.exam ? -1 : 1))[0], 'paper');
       if (cap <= 5) return out;                          /* a full paper is enough for a school evening */
     }
     const due = all.filter(({ c }) => !left(c) && since(d, c.last) >= AGAIN[Math.min(c.rev, 3)]).sort((a, b) => weight(b.c) * since(d, b.c.last) - weight(a.c) * since(d, a.c.last));
-    let revise = todo ? Math.ceil(cap * .35) : room;
+    let revise = recall !== null && preIn <= 2 ? 0 : recall ?? (todo ? Math.ceil(cap * .35) : room);
     for (const { s, c } of due) { if (!revise || room < 1) break; if ((used[s.id] || 0) >= 2 && todo) continue; add(s, 'revise', [c]); revise--; }
     while (room > 0) {
       const pick = coming.map(s => ({ s, open: s.chapters.filter(c => left(c) && (seen[c.id] || 0) < 2) })).filter(x => x.open.length)
@@ -97,7 +119,8 @@ const Planner = (() => {
       exams.forEach(s => { const n = s.chapters.filter(c => left(c)).length; if (n) late.push({ s: s.name, n }); });
       if (d === from && today) { today.blocks.filter(b => !b.done).forEach(b => apply(subs, b, d)); out.push({ d, exams, blocks: today.blocks }); continue; }
       const shape = dayShape(st, d, exams.length > 0);
-      out.push({ d, exams, blocks: setTimes(fill(subs, d, shape.cap, first), shape.start) });
+      const recall = squeeze(st, subs, d, shape.cap);
+      out.push({ d, exams, blocks: setTimes(fill(subs, d, shape.cap, first, recall), shape.start) });
     }
     return { days: out, late };
   }
@@ -106,10 +129,10 @@ const Planner = (() => {
     const subs = structuredClone(active(st)), dates = subs.map(s => s.exam).filter(Boolean).sort();
     if (!dates.length || d > dates.at(-1)) return done;
     const shape = dayShape(st, d, subs.some(s => s.exam === d)), start = Math.max(shape.start, Math.ceil(now / 15) * 15);
-    const cap = Math.min(shape.cap - done.reduce((n, b) => n + units(b), 0), fits(start, mins(st.bed)));
-    const more = setTimes(fill(subs, d, cap, dates[0]), start).map((b, i) => ({ ...b, id: `b${num(d)}-${now}-${i}`, done: false }));
+    const cap = Math.min(shape.cap - done.reduce((n, b) => n + units(b), 0), fits(start, bedOf(st, d)));
+    const more = setTimes(fill(subs, d, cap, dates[0], squeeze(st, subs, d, cap)), start).map((b, i) => ({ ...b, id: `b${num(d)}-${now}-${i}`, done: false }));
     return [...done, ...more];
   }
-  return { run, today, left, units, NEED, PAPER, BLOCK, clock, mins, active, plus, num };
+  return { run, today, left, toLearn, units, NEED, PAPER, BLOCK, clock, mins, active, plus, num };
 })();
 if (typeof module !== 'undefined') module.exports = Planner;
