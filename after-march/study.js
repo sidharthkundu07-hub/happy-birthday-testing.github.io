@@ -256,7 +256,7 @@ function makeStudy(h) {
   };
   const shorten = n => change('Kept what matters most. The rest is moved.', () => { const s = st(), did = s.day.blocks.filter(b => b.done).reduce((t, b) => t + P.units(b), 0); s.day.blocks = P.keepBest(s, s.day.d, s.day.blocks, n, nowMin()); s.day.short = did + n; });
   /* What the voice assistant may read or set. */
-  const api = { st, cardDue, dueMistakes, deck: () => deck, card: () => deck && st().cards.find(c => c.id === deck.q[0]), pick: id => pick = id };
+  const api = { st, cardDue, dueMistakes, deck: () => deck, card: () => deck && st().cards.find(c => c.id === deck.q[0]), pick: id => pick = id, replan: () => replan(), get acts() { return { app: h.acts }; } };
   const endPaper = () => { paper = null; stage = ''; keepPaper(); wake?.release?.().catch(() => {}); wake = null; };
   const focusMain = () => document.querySelector('.band [autofocus]')?.focus({ preventScroll: true });
   const cardForm = c => `<label for="ks">Subject<select id="ks" name="s">${subOpts(c.s)}</select></label><label for="kq">Question<textarea id="kq" name="q" required maxlength="500">${esc(c.q)}</textarea></label><label for="ka">Answer<textarea id="ka" name="a" required maxlength="1000">${esc(c.a)}</textarea></label>`;

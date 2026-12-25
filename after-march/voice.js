@@ -48,10 +48,12 @@ function makeVoice(h) {
   const say = (text, run, o = {}) => ({ text, run, ...o });
   const EX = 'Try: what is next, start, done, only 2 hours left, or quiz me.';
 
+  const edit = makeEdits(h, { subOf, words, like, norm });
   function parse(raw) {
     const t = norm(raw), has = r => r.test(t); let m; if (!t) return null;
     if (has(/^(stop listening|goodbye|bye|close|exit|go away|thank you|thanks|shukriya|never ?mind|cancel)\b/)) return say(/thank|shukriya/.test(t) ? 'Any time. Back to work.' : 'Standing by.', null, { close: true });
-    if (has(/\b(reset|erase|delete|wipe|remove)\b/)) return say('I do not delete things by voice. Do that by hand, so nothing is lost by mistake.');
+    if (!quiz && (m = edit(raw))) return m;
+    if (has(/\b(reset|erase|delete|wipe|remove)\b/)) return say('Tell me the one thing to delete, like delete goal Rocket. I cannot reset the whole app.');
     /* free text first, so its words are never read as commands */
     const own = raw.replace(/^\s*((hey|ok|okay|hi|hello)[ ,]+)?jarvis[ ,]*/i, '').replace(/^\s*(please|can you|could you)\s+/i, '');
     if (m = own.match(/^\s*(?:remind me (?:to|about)|(?:add|new|make|create)(?: an?| new| the)? (?:task|to ?do|reminder)(?: to| for|:)?)\s+(.+)/i) || own.match(/^\s*add (.+?) to (?:my |the )?(?:to ?do|tasks?|list)(?: list)?\s*$/i)) { const x = m[1].trim(); return say(`Added to today's list: ${x}.${/^\s*remind/i.test(own) ? ' I cannot ring at a set time, so check the list.' : ''}`, () => change('Added', () => h.S.todos.push({ id: uid(), t: x.slice(0, 200), done: '' }))); }
@@ -125,7 +127,7 @@ function makeVoice(h) {
     if (has(/\b(next|now|kya karna|kya karu|what should|agla)\b/)) return say(nextLine());
     if (has(/\b(brief\w*|status|report|good (morning|afternoon|evening|night)|summary|plan|schedule|timetable|left|today|progress|hello|hi|hey|jarvis)\b/)) return say(briefing());
     if (has(/\b(time|date|day)\b/)) return say(new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date()) + '.');
-    if (has(/\b(help|commands?|what can you)\b/)) return say('I can start and finish blocks, shorten your day, quiz you, save scores and mistakes, add tasks and count the days. ' + EX);
+    if (has(/\b(help|commands?|what can you)\b/)) return say('I can run your study blocks, quiz you, save scores and mistakes, and edit goals, steps, dates, tasks, habits and chapters. ' + EX);
     return null;
   }
 
@@ -140,7 +142,7 @@ function makeVoice(h) {
     u.lang = 'en-GB'; u.rate = 1.03; u.pitch = .85; const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; }
     u.onend = u.onerror = end; setTimeout(end, 2500 + text.length * 95); synth.speak(u);
   }
-  const NOTE = { idle: 'Tap the core to talk', listening: 'Listening', speaking: 'Speaking', off: 'Type below', thinking: 'Thinking' };
+  const NOTE = { idle: 'Tap to talk', listening: 'Listening', speaking: 'Speaking', off: 'Type below', thinking: 'Thinking' };
   function setState(s) { state = s; if (open) { $('#vstate').textContent = NOTE[s === 'idle' && !Rec ? 'off' : s]; box.dataset.s = s; $('#core').setAttribute('aria-label', s === 'listening' ? 'Stop listening' : 'Talk'); } }
   function listen() {
     if (!open || !Rec) return setState('idle'); hush();
@@ -156,7 +158,7 @@ function makeVoice(h) {
   let gone = 0;
   function show(text, undo) {
     clearTimeout(gone); const long = text.length > 220;
-    if (open) { $('#vsay').textContent = text; box.classList.toggle('long', long); stats(); return; }
+    if (open) { $('#vsay').textContent = text; box.classList.toggle('long', long); box.classList.toggle('mid', !long && text.length > 90); return; }
     h.hush(); bub.hidden = !text; $('p', bub).textContent = text; $('#bundo').hidden = !undo; $('div', bub).scrollTop = 0;
     if (text && text !== 'Thinking' && !long && !pending && !quiz) gone = setTimeout(() => bub.hidden = true, 5000 + text.length * 70);
   }
@@ -174,17 +176,19 @@ function makeVoice(h) {
   }
   const ASKS = /^((hey |ok )?jarvis )?(explain|why|solve|derive|define|describe|compare|write|make|give|suggest|help me|samjha\w*|tell me (?!what is next)|difference|(what )?should i (focus|improve|work on|study for)|can i|who|where|how (do|does|can|to|should|is|are)|what (is|are|does|do you|if|was|were) (?!(my )?(next|left|now|the (time|date))))/;
   const FREE = /^\s*(please )?(remind me|(add|save|park|note|new|log|create|make)( an?| this| new| the| my)? (task|to ?do|reminder|idea|mistakes?))\b/i;
-  const wantsAI = t => { const n = norm(t); return !FREE.test(t) && (ASKS.test(n) || n.split(' ').length > 11 || / (and|then|aur) .*\b(start|mark|add|finish\w*|done|hours?|quiz|replan)\b/.test(n)); };
-  const NEVER = /\b(lock|delete|reset|erase|remove|wipe)\b/i;
-  let busy = null;
+  const MANY = /\b(and|then|with|also|plus)\b.*\b(add|steps?|make|mark|delete|move|goal|task|start)\b/i;
+  const wantsAI = t => { const n = norm(t); if (!MANY.test(t) && edit(t)) return false; return !FREE.test(t) && (ASKS.test(n) || n.split(' ').length > 11 || / (and|then|aur) .*\b(start|mark|add|finish\w*|done|hours?|quiz|replan)\b/.test(n)); };
+  const NEVER = /^\W*(lock|reset|erase|wipe)\b/i;
+  let busy = null, ask1 = null;
   const halt = () => { busy?.abort(); busy = null; };
   async function think(text) {
     halt(); const me = busy = new AbortController(), late = setTimeout(() => me.abort('late'), 45000); $('#vheard').textContent = text; setState('thinking'); show('Thinking');
     let a, err; try { a = await AI.ask(clip(text, 2000), plan(), me.signal); } catch (e) { err = e; }
     clearTimeout(late); if (busy !== me || !h.S) return; busy = null;
     if (err) return answer({ text: err.shown ? err.message : 'The AI took too long. Ask again.' }, h.mark());
-    const from = h.mark(), out = []; let done = '';
-    h.group(() => { for (const c of a.commands) { const r = NEVER.test(c) ? null : parse(c); if (!r || r.ask || !r.run) { out.push(r?.text && !r.ask ? r.text : `I could not do this: ${c}.`); continue; } const x = r.run(); out.push(r.text ?? (typeof x === 'string' ? x : '')); if (r.close) done = true; if (!h.S) break; } });
+    const from = h.mark(), out = []; let done = '', wait = null;
+    h.group(() => { for (const c of a.commands) { const r = NEVER.test(c) ? null : parse(c); if (r?.ask) { out.push(r.text); wait = r; break; } if (!r || !r.run) { out.push(r?.text || `I could not do this: ${c}.`); continue; } const x = r.run(); out.push(r.text ?? (typeof x === 'string' ? x : '')); if (r.close) done = true; if (!h.S) break; } });
+    pending = wait?.ask || null; ask1 = wait;
     if (h.S) answer({ text: [a.say, ...out].filter(Boolean).join('\n') || 'Nothing to change.', close: done }, from);
   }
   /* Show and speak a reply. from = the undo point before it, so the reply can offer Undo. */
@@ -197,56 +201,75 @@ function makeVoice(h) {
   function run(list) {
     halt(); if (AI.on() && !pending && wantsAI(list[0])) return think(list[0]);
     const from = h.mark(); let r = null, heard = list[0];
-    if (pending) { const f = pending; for (const a of list) { r = /^\s*(cancel|never ?mind)\b/i.test(a) ? say('Cancelled.') : f(a); if (r) { heard = a; break; } } if (!r) { r = say('I did not catch the subject. Say maths, science, English, social science or Hindi.', null, { ask: f }); } pending = null; }
+    if (pending) { const f = pending; for (const a of list) { r = /^\s*(cancel|never ?mind)\b/i.test(a) ? say('Cancelled.') : f(a); if (r) { heard = a; break; } } if (!r) { r = say(ask1?.hint || 'I did not catch the subject. Say maths, science, English, social science or Hindi.', null, { ask: f, hint: ask1?.hint, chips: ask1?.chips }); } pending = null; }
     else for (const a of list) if (r = parse(a)) { heard = a; break; }
     if (!r && AI.on()) return think(list[0]);
     $('#vheard').textContent = heard; r ||= say(wantsAI(heard) ? 'That needs the AI. Turn it on in More, then ask me again.' : `I did not understand that, so I changed nothing. ${EX}`);
     let text = r.text; const out = r.run?.(); if (text === null) text = typeof out === 'string' ? out : '';
     if (!h.S) return;                                   /* locked by voice */
-    pending = r.ask || null;
+    pending = r.ask || null; ask1 = r.ask ? r : null;
     if (r.next) { const c = A.card(); if (c) text = c.q; else { quiz = false; text = 'That is all for today. Good work.'; } }
     answer({ text, close: r.close, hush: r.hush }, from);
   }
   let again = false;                                    /* keep the conversation going only when it began by voice */
-  const chips = () => { const list = (quiz && A.deck() ? A.deck().open ? ['Knew it', 'Missed it', 'Stop'] : ['Show answer', 'Stop'] : ['Briefing', 'What is next', 'Start', 'Done', 'Quiz me', 'Only 2 hours left', ...(AI.on() ? ['What should I focus on?', 'Give me a hard question'] : []), 'Days until boards', 'Undo']).map(c => `<button type="button" data-say="${c}">${c}</button>`).join(''); for (const q of ['#vchips', '#dchips']) if ($(q).innerHTML !== list) $(q).innerHTML = list; };
-  const stats = () => { const d = A.st().day.blocks, e = h.study.nextExam(); $('#vstats').innerHTML = [[`${d.filter(b => b.done).length}/${d.length}`, 'blocks'], e && [gap(e.exam), `days to ${e.name}`], [h.study.streak(), 'day streak'], [A.cardDue().length, 'cards due']].filter(Boolean).map(([n, t]) => `<div><b>${n}</b><span>${esc(t)}</span></div>`).join(''); };
+  const chips = () => { const list = (pending && ask1?.chips ? ask1.chips : quiz && A.deck() ? A.deck().open ? ['Knew it', 'Missed it', 'Stop'] : ['Show answer', 'Stop'] : ['Briefing', 'What is next', 'Start', 'Done', 'Quiz me', 'Add a goal', 'Only 2 hours left', ...(AI.on() ? ['What should I focus on?', 'Give me a hard question'] : []), 'Days until boards', 'Undo']).map(c => `<button type="button" data-say="${c}">${c}</button>`).join(''); for (const q of ['#vchips', '#dchips']) if ($(q).innerHTML !== list) $(q).innerHTML = list; const need = !!pending && !!ask1?.chips || quiz && !!A.deck(); dock.classList.toggle('asking', need); bub.classList.toggle('up', need); };
+  const SOUND = () => { $('#vmute').setAttribute('aria-pressed', String(!mute)); $('#vmute').setAttribute('aria-label', mute ? 'Turn voice on' : 'Turn voice off'); };
 
-  /* ----- the core: rings and a wave drawn on a canvas; the outer arc is today's progress ----- */
-  const cv = $('#vcv'), g2 = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)'); let raf = 0, amp = .2;
+  /* ----- the orb: a ball of moving liquid light, drawn by the graphics chip. Louder when it speaks or listens. ----- */
+  const cv = $('#vcv'), still = matchMedia('(prefers-reduced-motion: reduce)'); let raf = 0, amp = .2, warm = 1, clock = 0, prev = 0, gl = null, U = null;
+  const FRAG = `precision highp float; uniform vec2 R; uniform float T, A, W;
+    vec2 g(vec2 p){ p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))); return -1.+2.*fract(sin(p)*43758.5453); }
+    float n(vec2 p){ vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f); return mix(mix(dot(g(i),f),dot(g(i+vec2(1,0)),f-vec2(1,0)),u.x),mix(dot(g(i+vec2(0,1)),f-vec2(0,1)),dot(g(i+vec2(1,1)),f-vec2(1,1)),u.x),u.y); }
+    void main(){
+      vec2 p=(gl_FragCoord.xy*2.-R)/R.y; float a=atan(p.y,p.x), d=length(p);
+      float r=.66+A*A*.05*(sin(a*3.+T*1.7)+sin(a*2.-T*1.1)*.8)+A*A*.04*n(vec2(cos(a),sin(a))*1.6+T*.6);
+      float q=d/r, z=sqrt(max(0.,1.-q*q)); vec2 s=p/r*(1.-.32*z);
+      vec2 w=vec2(n(s*1.+vec2(T*.22,0.)),n(s*1.+vec2(4.,-T*.26))); float k=n(s*.95+w*(1.5+A*.6)+T*.12), m=n(s*1.15-w*1.9-T*.17);
+      vec3 deep=vec3(.02,.22,.30), teal=vec3(.08,.66,.66), mint=vec3(.60,1.,.90), amber=vec3(1.,.63,.16), cream=vec3(1.,.93,.78);
+      vec3 hot=mix(mint,amber,W), c=mix(deep,teal,smoothstep(-.5,.36,k)); c=mix(c,hot,smoothstep(-.06,.5,m+A*.12)); c=mix(c,mix(mint,cream,W),smoothstep(.24,.56,k*m*3.+m*.5)*.8);
+      float rim=pow(1.-z,2.6); c=c*(.62+.58*z)+mix(vec3(.45,1.,.95),cream,W*.45)*rim*.62;
+      c+=vec3(1.)*(smoothstep(.34,.0,length((p/r-vec2(-.34,.52))*vec2(1.,1.9)))*.42+smoothstep(.13,.0,length((p/r-vec2(.42,-.60))*vec2(1.,1.5)))*.22);
+      float in_=smoothstep(1.,1.-3.5/(R.y*r)*2.,q), glow=exp(-max(0.,d-r)*(5.6-A*1.6))*(.30+A*.22)*smoothstep(1.,.74,d);
+      vec3 gc=mix(vec3(.12,.78,.76),vec3(1.,.55,.14),W*.75); float al=mix(glow,1.,in_); gl_FragColor=vec4(mix(gc*glow,c,in_),al);
+    }`;
+  function setup3d() {
+    try {
+      gl = cv.getContext('webgl', { alpha: true, antialias: false }); if (!gl) return;
+      const mk = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o)); return o; }, p = gl.createProgram();
+      gl.attachShader(p, mk(gl.VERTEX_SHADER, 'attribute vec2 v; void main(){ gl_Position=vec4(v,0.,1.); }')); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(p); gl.useProgram(p);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const v = gl.getAttribLocation(p, 'v'); gl.enableVertexAttribArray(v); gl.vertexAttribPointer(v, 2, gl.FLOAT, false, 0, 0);
+      U = Object.fromEntries(['R', 'T', 'A', 'W'].map(n => [n, gl.getUniformLocation(p, n)]));
+    } catch { U = null; }
+    if (!U) $('#core').classList.add('flat');           /* no graphics chip: a still orb made with CSS */
+  }
+  cv.addEventListener('webglcontextlost', e => { e.preventDefault(); U = null; }); cv.addEventListener('webglcontextrestored', setup3d);
   function draw(ms) {
-    const t = still.matches ? 0 : ms / 1000, px = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, R = w / 2; if (cv.width !== Math.round(w * px)) cv.width = cv.height = Math.round(w * px);
-    const aim = { idle: .16, listening: .55 + .3 * Math.sin(t * 7) * Math.sin(t * 2.3), thinking: .45 + .25 * Math.sin(t * 4), speaking: .7 + .3 * Math.sin(t * 13) * Math.sin(t * 5) }[state] || .16; amp += (aim - amp) * .12;
-    const hot = '#ffb23e', cool = '#7fe0dc', main = state === 'listening' ? cool : hot; g2.setTransform(px, 0, 0, px, 0, 0); g2.clearRect(0, 0, w, w); g2.translate(R, R);
-    const arc = (r, a, b, lw, c, al = 1) => { g2.globalAlpha = al; g2.strokeStyle = c; g2.lineWidth = lw; g2.beginPath(); g2.arc(0, 0, r, a, b); g2.stroke(); };
-    const glow = g2.createRadialGradient(0, 0, 0, 0, 0, R * .8); glow.addColorStop(0, main); glow.addColorStop(.35, main + '55'); glow.addColorStop(1, main + '00'); g2.globalAlpha = .35 + amp * .5; g2.fillStyle = glow; g2.beginPath(); g2.arc(0, 0, R * .8, 0, 7); g2.fill();
-    for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2 + t * .05, l = i % 6 ? .025 : .06; g2.globalAlpha = i % 6 ? .35 : .8; g2.strokeStyle = cool; g2.lineWidth = 1.5; g2.beginPath(); g2.moveTo(Math.cos(a) * R * .97, Math.sin(a) * R * .97); g2.lineTo(Math.cos(a) * R * (.97 - l), Math.sin(a) * R * (.97 - l)); g2.stroke(); }
-    const d = A.st().day.blocks, p = d.length ? d.filter(b => b.done).length / d.length : 0; arc(R * .86, 0, 7, 5, cool, .15); if (p) arc(R * .86, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2, 5, hot);
-    [[.76, .5, 1.9, 3], [.76, -2.4, 1.1, 3], [.69, 1.2, 2.6, 1.5], [.62, -.4, 1.4, 7], [.62, 2.8, .7, 7]].forEach(([r, a, len, lw], i) => { const s = t * (i % 2 ? -.5 : .35) * (1 + amp) + a; arc(R * r, s, s + len, lw, i % 2 ? hot : cool, .75); });
-    for (let k = 0; k < 3; k++) { g2.globalAlpha = .9 - k * .28; g2.strokeStyle = k ? cool : main; g2.lineWidth = 2; g2.beginPath(); for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, r = R * (.4 + amp * .09 * Math.sin(a * (5 + k * 2) + t * (3 + k)) + amp * .04 * Math.sin(a * 11 - t * 6)); g2[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } g2.stroke(); }
-    g2.globalAlpha = 1; g2.fillStyle = main; g2.beginPath(); g2.arc(0, 0, R * (.13 + amp * .07), 0, 7); g2.fill(); g2.fillStyle = '#fff'; g2.globalAlpha = .75; g2.beginPath(); g2.arc(0, 0, R * (.07 + amp * .04), 0, 7); g2.fill(); g2.globalAlpha = 1;
+    if (!U) { raf = 0; return; }
+    const dt = Math.min(.05, (ms - prev) / 1000 || 0), w = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio || 1)); prev = ms; if (cv.width !== w) cv.width = cv.height = w;
+    const s = ms / 1000, aim = { idle: .25, thinking: .7, listening: .75 + .25 * Math.sin(s * 5) * Math.sin(s * 1.9), speaking: .95 + .4 * Math.sin(s * 11) * Math.sin(s * 4.3) }[state] ?? .25;
+    amp += (aim - amp) * .1; warm += ((state === 'listening' ? 0 : state === 'thinking' ? .5 : 1) - warm) * .06; clock += still.matches ? 0 : dt * (.55 + amp * (state === 'thinking' ? 2.4 : 1.1));
+    gl.viewport(0, 0, w, w); gl.uniform2f(U.R, w, w); gl.uniform1f(U.T, clock + 9); gl.uniform1f(U.A, still.matches ? .3 : amp); gl.uniform1f(U.W, warm); gl.drawArrays(gl.TRIANGLES, 0, 3);
     raf = open && h.S ? requestAnimationFrame(draw) : 0;
   }
 
   /* ----- open and close ----- */
   function show_() {
     if (!h.S || open) return; halt(); bub.hidden = true; open = true; box.classList.remove('long'); box.hidden = false; document.documentElement.classList.add('talking'); $('#vheard').textContent = ''; pending = null; quiz = !!A.deck();
-    $('#vmute').textContent = mute ? 'Voice off' : 'Voice on'; $('#vmute').setAttribute('aria-pressed', String(!mute)); chips(); const b = briefing(); show(b); setState('idle'); cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); $('#core').focus();
+    SOUND(); chips(); const b = briefing(); show(b); setState('idle'); if (!gl) setup3d(); cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); $('#core').focus();
     $('#vnote').textContent = NOTES(); again = !!Rec; if (greeted) listen(); else { greeted = true; speak(b, () => open && listen()); }
   }
-  const NOTES = () => `Your browser turns speech into words, and Chrome uses Google's servers for that. ${AI.on() ? 'Questions go to OpenAI with a short summary of your plan.' : 'Everything else happens on this device.'}`;
+  const NOTES = () => `Chrome sends speech to Google to turn it into words. ${AI.on() ? 'Questions go to OpenAI.' : 'The rest stays on this device.'}`;
   function close(talk) { if (!open) return; if (!talk) halt(); open = false; const r = rec; rec = null; try { r?.abort(); } catch {} if (!talk) { turn++; synth?.cancel(); } box.hidden = true; document.documentElement.classList.remove('talking'); cancelAnimationFrame(raf); raf = 0; pending = null; state = 'idle'; if (h.S && !talk) mic.focus({ preventScroll: true }); }
   mic.addEventListener('click', show_);
   $('#core').addEventListener('click', () => { if (state === 'listening') { hush(); setState('idle'); } else { again = true; listen(); } });
   $('#vclose').addEventListener('click', () => close());
-  $('#vmute').addEventListener('click', () => { mute = !mute; try { localStorage.setItem(VK, mute ? 'mute' : 'on'); } catch {} if (mute) synth?.cancel(); $('#vmute').textContent = mute ? 'Voice off' : 'Voice on'; $('#vmute').setAttribute('aria-pressed', String(!mute)); });
+  $('#vmute').addEventListener('click', () => { mute = !mute; try { localStorage.setItem(VK, mute ? 'mute' : 'on'); } catch {} if (mute) synth?.cancel(); SOUND(); });
   /* the glass bar on every page */
   const send = t => { again = false; run([t]); };
   $('#dchips').addEventListener('click', e => { const s = e.target.dataset.say; if (s) send(s); });
   $('#dform').addEventListener('submit', e => { e.preventDefault(); const i = $('#dtext'), t = i.value.trim(); if (!t) return i.focus(); i.value = ''; send(t); });
-  $('#bclose').addEventListener('click', () => { halt(); clearTimeout(gone); pending = null; bub.hidden = true; });
+  $('#bclose').addEventListener('click', () => { halt(); clearTimeout(gone); pending = null; bub.hidden = true; chips(); });
   $('#bundo').addEventListener('click', () => { acts.undo(); h.hush(); show('Undone.'); });
-  let was = 0; addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - was) > 12) { dock.classList.toggle('slim', y > was && y > 80); was = y; } }, { passive: true });
-  dock.addEventListener('pointermove', e => { const r = dock.getBoundingClientRect(); dock.style.setProperty('--gx', `${e.clientX - r.left}px`); });
   $('#vchips').addEventListener('click', e => { const s = e.target.dataset.say; if (s) { hush(); again = false; run([s]); } });
   $('#vform').addEventListener('submit', e => { e.preventDefault(); const i = $('#vtext'), t = i.value.trim(); i.value = ''; if (t) { hush(); again = false; run([t]); } });
   document.addEventListener('keydown', e => {
