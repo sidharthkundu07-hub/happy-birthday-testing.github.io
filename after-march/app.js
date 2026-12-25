@@ -23,7 +23,7 @@ const rel = d => { const g = gap(d); return g === 0 ? 'today' : g === 1 ? 'tomor
 
 /* ---------- state ---------- */
 const VERSION = 2, HABITS = ['Slept eight hours', 'Phone in another room', 'Went through my mistakes', 'Moved for 20 minutes'];
-let PLAN, study;
+let PLAN, study, voice;
 const makeHabits = () => HABITS.map((t, i) => ({ id: `h-${i}`, t, days: [] }));
 const fresh = () => ({ v: VERSION, study: study.fresh(PLAN.subjects), habits: makeHabits(), todos: [], goals: PLAN.goals.map(g => ({ ...g, note: '', noteAt: '', touched: '', paused: false, steps: g.steps.map((x, i) => ({ ...x, id: `${g.id}-${i}`, done: '' })) })), ideas: [], backupAt: '' });
 /* Rebuilds saved or imported data field by field, so a damaged file cannot break the app. */
@@ -219,6 +219,7 @@ const wakeAudio = () => { try { audio ??= new (window.AudioContext || window.web
 const beep = () => { try { [0, .35, .7].forEach(d => { const o = audio.createOscillator(), v = audio.createGain(); o.frequency.value = 660; v.gain.value = .15; o.connect(v).connect(audio.destination); o.start(audio.currentTime + d); o.stop(audio.currentTime + d + .2); }); } catch {} };
 const quiet = fn => { past = null; fn(); save(); render(); };
 const timer$ = {
+  now: () => T,
   start(t) { wakeAudio(); T = { id: t.id, label: t.label, end: Date.now() + t.min * 6e4, left: 0, rang: false }; timer$.keep(); },
   keep() { try { T ? sessionStorage.setItem(TK, JSON.stringify(T)) : sessionStorage.removeItem(TK); } catch {} clearInterval(beat); if (T && !T.left) beat = setInterval(timer$.show, 500); timer$.show(true); },
   stopFor(id) { if (T?.id === id) { T = null; timer$.keep(); } },
@@ -314,6 +315,7 @@ function start(text) {
   PLAN = JSON.parse(text);
   study ??= makeStudy({ get S() { return S; }, esc, uid, today, gap, plus, nice, fmt, count, change, ask, isDate, render, toast, quiet, beep, wakeAudio, acts, timer: timer$ });
   views ??= makeViews(); for (const k in study.acts) acts[k] = study.acts[k];
+  voice ??= makeVoice({ get S() { return S; }, esc, uid, today, gap, nice, fmt, count, change, isDate, render, toast, study, acts, timer: timer$, canUndo: () => !!past });
   load(); S.todos = S.todos.filter(t => !t.done || t.done === today()); study.sync(); save();
   document.documentElement.classList.remove('locked'); gate.hidden = true; render();
   try { T = JSON.parse(ses.get(TK)); } catch { T = null; } timer$.keep();
@@ -321,6 +323,7 @@ function start(text) {
   navigator.storage?.persist?.().catch(() => {});
 }
 function lock() {
+  voice?.close();
   ses.set(OPEN, null); if (dlg.open) dlg.close(); main.innerHTML = ''; toastEl.hidden = true; past = null; S = null; last = '';
   T = null; clearInterval(beat); bar.hidden = true; document.body.classList.remove('timing'); document.title = 'After March';
   document.documentElement.classList.add('locked'); gate.hidden = false; code.value = ''; gmsg.textContent = ''; showTouch(); (touch() ? tbtn : code).focus();

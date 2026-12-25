@@ -217,8 +217,8 @@ function makeStudy(h) {
     start(id) { const b = st().day.blocks.find(b => b.id === id); if (b.kind === 'paper') { pick = b.s; location.hash = 'paper'; return; } h.timer.start({ id, label: blockName(b), min: b.kind === 'paper' ? 180 : P.BLOCK }); },
     replan() { change('Planned again from now', () => replan(0)); },
     short() {
-      const open = st().day.blocks.filter(b => !b.done), all = open.reduce((n, b) => n + P.units(b), 0), did = st().day.blocks.filter(b => b.done).reduce((n, b) => n + P.units(b), 0);
-      ask('Short on time?', `<p>How much can you still do today? The app keeps what matters most and moves the rest to later days.</p><label for="sn">Time left<select id="sn" name="n">${Array.from({ length: all - 1 }, (_, i) => `<option value="${i + 1}" ${i === 1 ? 'selected' : ''}>${i + 1} ${i ? 'hours' : 'hour'}, ${count(i + 1, 'block')}</option>`).join('')}</select></label>`, f => change('Kept what matters most. The rest is moved.', () => { const s = st(); s.day.blocks = P.keepBest(s, s.day.d, s.day.blocks, +f.n, nowMin()); s.day.short = did + +f.n; }), { ok: 'Shorten today' });
+      const open = st().day.blocks.filter(b => !b.done), all = open.reduce((n, b) => n + P.units(b), 0);
+      ask('Short on time?', `<p>How much can you still do today? The app keeps what matters most and moves the rest to later days.</p><label for="sn">Time left<select id="sn" name="n">${Array.from({ length: all - 1 }, (_, i) => `<option value="${i + 1}" ${i === 1 ? 'selected' : ''}>${i + 1} ${i ? 'hours' : 'hour'}, ${count(i + 1, 'block')}</option>`).join('')}</select></label>`, f => shorten(+f.n), { ok: 'Shorten today' });
     },
     deck() { deck = { q: cardDue().map(c => c.id), open: false, ok: 0, no: 0, bad: new Set() }; if (location.hash === '#cards') h.render(); else location.hash = 'cards'; },
     deckEnd() { deck = null; h.render(); }, flip() { deck.open = true; h.render(); focusMain(); },
@@ -254,6 +254,9 @@ function makeStudy(h) {
     misNo(id) { const m = st().mistakes.find(m => m.id === id); change('It comes back tomorrow', () => { m.box = 0; m.due = plus(today(), 1); }); },
     allDays() { allDays = !allDays; h.render(); }, print() { allDays = true; h.render(); window.print(); }
   };
+  const shorten = n => change('Kept what matters most. The rest is moved.', () => { const s = st(), did = s.day.blocks.filter(b => b.done).reduce((t, b) => t + P.units(b), 0); s.day.blocks = P.keepBest(s, s.day.d, s.day.blocks, n, nowMin()); s.day.short = did + n; });
+  /* What the voice assistant may read or set. */
+  const api = { st, cardDue, dueMistakes, deck: () => deck, card: () => deck && st().cards.find(c => c.id === deck.q[0]), pick: id => pick = id };
   const endPaper = () => { paper = null; stage = ''; keepPaper(); wake?.release?.().catch(() => {}); wake = null; };
   const focusMain = () => document.querySelector('.band [autofocus]')?.focus({ preventScroll: true });
   const cardForm = c => `<label for="ks">Subject<select id="ks" name="s">${subOpts(c.s)}</select></label><label for="kq">Question<textarea id="kq" name="q" required maxlength="500">${esc(c.q)}</textarea></label><label for="ka">Answer<textarea id="ka" name="a" required maxlength="1000">${esc(c.a)}</textarea></label>`;
@@ -266,5 +269,5 @@ function makeStudy(h) {
       s.schoolDays = [0, 1, 2, 3, 4, 5, 6].filter(i => f[`sd${i}`]); s.off = f.off.split('\n').map(x => x.trim()).filter(isDate); replan(); sync(); });
     location.hash = 'study';
   }
-  return { views, acts, fresh, clean, ensure, sync, over, nextExam, exams, streak, todayList, bars, mistakesDue, cardsDue, tipOfDay, rateNudge, saveSetup, tick, hm, blockName };
+  return { views, acts, fresh, clean, ensure, sync, over, nextExam, exams, streak, todayList, bars, mistakesDue, cardsDue, tipOfDay, rateNudge, saveSetup, tick, hm, blockName, shorten, api };
 }
