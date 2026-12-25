@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <form id="gate" autocomplete="off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 9 9l4 6 8-11"/><circle cx="21" cy="4" r="2.2"/></svg><h1>After March</h1><label for="code">Enter your code</label><input id="code" type="password" inputmode="numeric" maxlength="12" required autocomplete="off"><button class="btn">Open</button><button class="btn alt" type="button" id="touch" hidden>Use fingerprint</button><p id="gmsg" role="alert"></p></form>
@@ -34,6 +34,7 @@
   <button type="button" id="core" aria-label="Talk"><canvas id="vcv"></canvas></button>
   <p id="vstate"></p>
   <div id="vtalk"><p id="vheard"></p><p id="vsay" aria-live="polite"></p></div>
+  <button type="button" id="vget" class="glass" hidden>Get the better voice</button>
   <div id="vchips" class="chips"></div>
   <form id="vform" class="glass"><input id="vtext" maxlength="2000" autocomplete="off" aria-label="Type to the assistant" placeholder="Or type here"><button aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button></form>
   <p id="vnote"></p>
@@ -41,14 +42,15 @@
 <div id="timer" role="timer" hidden></div>
 <dialog id="dlg" aria-labelledby="dlgT"></dialog>
 <noscript>After March needs JavaScript turned on.</noscript>
-<script src="plan.js?v=8"></script>
-<script src="tips.js?v=8"></script>
-<script src="cards.js?v=8"></script>
-<script src="planner.js?v=8"></script>
-<script src="study.js?v=8"></script>
-<script src="ai.js?v=8"></script>
-<script src="edit.js?v=8"></script>
-<script src="voice.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="plan.js?v=9"></script>
+<script src="tips.js?v=9"></script>
+<script src="cards.js?v=9"></script>
+<script src="planner.js?v=9"></script>
+<script src="study.js?v=9"></script>
+<script src="ai.js?v=9"></script>
+<script src="speaker.js?v=9"></script>
+<script src="edit.js?v=9"></script>
+<script src="voice.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

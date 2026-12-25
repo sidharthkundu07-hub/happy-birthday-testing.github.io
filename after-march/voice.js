@@ -133,14 +133,14 @@ function makeVoice(h) {
 
   /* ----- speaking and listening ----- */
   const synth = window.speechSynthesis;
-  const pickVoice = () => { const v = synth?.getVoices() || []; return v.find(v => /uk english male|daniel|en-gb.*male|ryan/i.test(v.name)) || v.find(v => v.lang === 'en-GB') || v.find(v => /en.IN/.test(v.lang)) || v.find(v => /^en/.test(v.lang)); };
+  /* The phone's own voice, used until the natural one is downloaded. Picks a man's voice where the phone names one. */
+  const pickVoice = () => { const v = (synth?.getVoices() || []).filter(v => /^en/i.test(v.lang)), man = v.filter(v => /\bmale\b|daniel|rishi|ravi|prabhat|ryan|george|james|david|mark|guy|arthur|aaron|oliver|thomas|alex\b/i.test(v.name) && !/female/i.test(v.name)); return man.find(v => /natural|online|premium|enhanced/i.test(v.name)) || man.find(v => /GB|IN/.test(v.lang)) || man[0] || v.find(v => /GB/.test(v.lang)) || v[0]; };
   function speak(text, then) {
     const id = ++turn, end = () => { if (id === turn) { turn++; then?.(); } };
-    if (mute || !synth || !text) { setTimeout(end, 500); return; }
-    setState('speaking'); synth.cancel(); if (text.length > 420) text = `${text.slice(0, 420).replace(/[^.?!]*$/, '') || text.slice(0, 420)} The rest is on the screen.`;
-    const u = new SpeechSynthesisUtterance(text.replace(/−/g, ' minus ').replace(/×/g, ' times ').replace(/÷/g, ' divided by ').replace(/²/g, ' squared').replace(/³/g, ' cubed').replace(/√/g, ' root ').replace(/°/g, ' degrees').replace(/→/g, ' gives '));
-    u.lang = 'en-GB'; u.rate = 1.03; u.pitch = .85; const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; }
-    u.onend = u.onerror = end; setTimeout(end, 2500 + text.length * 95); synth.speak(u);
+    if (mute || !text) { setTimeout(end, 500); return; }
+    setState('speaking'); synth?.cancel(); Speaker.stop(); if (text.length > 420) text = `${text.slice(0, 420).replace(/[^.?!]*$/, '') || text.slice(0, 420)} The rest is on the screen.`;
+    const plain = () => { if (id !== turn) return; if (!synth) return setTimeout(end, 500); const t = Speaker.human(text), u = new SpeechSynthesisUtterance(t), v = pickVoice(); u.lang = v?.lang || 'en-GB'; if (v) u.voice = v; u.onend = u.onerror = end; setTimeout(end, 2500 + t.length * 95); synth.speak(u); };
+    if (Speaker.on()) Speaker.say(text, ok => { if (ok) end(); else plain(); }); else plain();
   }
   const NOTE = { idle: 'Tap to talk', listening: 'Listening', speaking: 'Speaking', off: 'Type below', thinking: 'Thinking' };
   function setState(s) { state = s; if (open) { $('#vstate').textContent = NOTE[s === 'idle' && !Rec ? 'off' : s]; box.dataset.s = s; $('#core').setAttribute('aria-label', s === 'listening' ? 'Stop listening' : 'Talk'); } }
@@ -154,13 +154,13 @@ function makeVoice(h) {
     r.onend = () => { if (rec === r) { rec = null; if (!got) setState('idle'); } };
     try { r.start(); } catch { rec = null; setState('idle'); }
   }
-  function hush() { turn++; synth?.cancel(); const r = rec; rec = null; try { r?.abort(); } catch {} }
+  function hush() { turn++; synth?.cancel(); Speaker.stop(); const r = rec; rec = null; try { r?.abort(); } catch {} }
   let gone = 0;
   function show(text, undo) {
     clearTimeout(gone); const long = text.length > 220;
     if (open) { $('#vsay').textContent = text; box.classList.toggle('long', long); box.classList.toggle('mid', !long && text.length > 90); return; }
     h.hush(); bub.hidden = !text; $('p', bub).textContent = text; $('#bundo').hidden = !undo; $('div', bub).scrollTop = 0;
-    if (text && text !== 'Thinking' && !long && !pending && !quiz) gone = setTimeout(() => bub.hidden = true, 5000 + text.length * 70);
+    if (text && text !== 'Thinking' && !long && !pending && !quiz && !asked) gone = setTimeout(() => bub.hidden = true, 5000 + text.length * 70);
   }
   /* ----- the AI: gets a short summary of the plan, answers, and may ask for commands ----- */
   const clip = (t, n) => String(t).slice(0, n);
@@ -191,6 +191,14 @@ function makeVoice(h) {
     pending = wait?.ask || null; ask1 = wait;
     if (h.S) answer({ text: [a.say, ...out].filter(Boolean).join('\n') || 'Nothing to change.', close: done }, from);
   }
+  /* Without a key, a study doubt goes to a free AI app in one tap, with the question ready. */
+  let asked = '';
+  const doubt = t => ASKS.test(norm(t)) && !FREE.test(t) && !edit(t) && !/\b(tips?|briefing|status|report|advice|plan|timetable|schedule|today|now|next|left|day off|half marks?)\b/i.test(t);
+  function offer(q) { $('#vheard').textContent = q; const from = h.mark(); asked = q; answer({ text: 'That is a job for an AI. Choose one below. It is free, and your question goes with you.', hush: true }, from); }
+  function leave(app) {
+    const q = `I am in Class 10 CBSE, preparing for the boards. Explain clearly and give the answer in the way that gets full marks: ${asked}`, url = app === 'gpt' ? `https://chatgpt.com/?q=${encodeURIComponent(q)}` : 'https://gemini.google.com/app';
+    hush(); setState('idle'); navigator.clipboard?.writeText(q).then(() => h.toast('Question copied. If the box is empty, paste it.'), () => {}); window.open(url, '_blank', 'noopener');
+  }
   /* Show and speak a reply. from = the undo point before it, so the reply can offer Undo. */
   function answer(r, from) {
     show(r.text, h.mark() !== from && h.canUndo()); chips();
@@ -199,12 +207,12 @@ function makeVoice(h) {
     speak(r.text, () => { if (open) r.hush ? setState('idle') : again ? listen() : setState('idle'); });
   }
   function run(list) {
-    halt(); if (AI.on() && !pending && wantsAI(list[0])) return think(list[0]);
+    halt(); asked = ''; if (!pending && (AI.on() ? wantsAI(list[0]) : !quiz && doubt(list[0]))) { if (AI.on()) return think(list[0]); return offer(list[0]); }
     const from = h.mark(); let r = null, heard = list[0];
     if (pending) { const f = pending; for (const a of list) { r = /^\s*(cancel|never ?mind)\b/i.test(a) ? say('Cancelled.') : f(a); if (r) { heard = a; break; } } if (!r) { r = say(ask1?.hint || 'I did not catch the subject. Say maths, science, English, social science or Hindi.', null, { ask: f, hint: ask1?.hint, chips: ask1?.chips }); } pending = null; }
     else for (const a of list) if (r = parse(a)) { heard = a; break; }
     if (!r && AI.on()) return think(list[0]);
-    $('#vheard').textContent = heard; r ||= say(wantsAI(heard) ? 'That needs the AI. Turn it on in More, then ask me again.' : `I did not understand that, so I changed nothing. ${EX}`);
+    $('#vheard').textContent = heard; if (!r) { r = say(`I did not understand that, so I changed nothing. ${EX}`); if (!quiz) asked = heard; }
     let text = r.text; const out = r.run?.(); if (text === null) text = typeof out === 'string' ? out : '';
     if (!h.S) return;                                   /* locked by voice */
     pending = r.ask || null; ask1 = r.ask ? r : null;
@@ -212,7 +220,7 @@ function makeVoice(h) {
     answer({ text, close: r.close, hush: r.hush }, from);
   }
   let again = false;                                    /* keep the conversation going only when it began by voice */
-  const chips = () => { const list = (pending && ask1?.chips ? ask1.chips : quiz && A.deck() ? A.deck().open ? ['Knew it', 'Missed it', 'Stop'] : ['Show answer', 'Stop'] : ['Briefing', 'What is next', 'Start', 'Done', 'Quiz me', 'Add a goal', 'Only 2 hours left', ...(AI.on() ? ['What should I focus on?', 'Give me a hard question'] : []), 'Days until boards', 'Undo']).map(c => `<button type="button" data-say="${c}">${c}</button>`).join(''); for (const q of ['#vchips', '#dchips']) if ($(q).innerHTML !== list) $(q).innerHTML = list; const need = !!pending && !!ask1?.chips || quiz && !!A.deck(); dock.classList.toggle('asking', need); bub.classList.toggle('up', need); };
+  const chips = () => { const list = (asked ? '<button type="button" data-go="gem">Ask Gemini</button><button type="button" data-go="gpt">Ask ChatGPT</button>' : '') + (pending && ask1?.chips ? ask1.chips : quiz && A.deck() ? A.deck().open ? ['Knew it', 'Missed it', 'Stop'] : ['Show answer', 'Stop'] : ['Briefing', 'What is next', 'Start', 'Done', 'Quiz me', 'Add a goal', 'Only 2 hours left', ...(AI.on() ? ['What should I focus on?', 'Give me a hard question'] : []), 'Days until boards', 'Undo']).map(c => `<button type="button" data-say="${c}">${c}</button>`).join(''); for (const q of ['#vchips', '#dchips']) if ($(q).innerHTML !== list) $(q).innerHTML = list; const need = !!pending && !!ask1?.chips || !!asked || quiz && !!A.deck(); dock.classList.toggle('asking', need); bub.classList.toggle('up', need); };
   const SOUND = () => { $('#vmute').setAttribute('aria-pressed', String(!mute)); $('#vmute').setAttribute('aria-label', mute ? 'Turn voice on' : 'Turn voice off'); };
 
   /* ----- the orb: a ball of moving liquid light, drawn by the graphics chip. Louder when it speaks or listens. ----- */
@@ -246,29 +254,31 @@ function makeVoice(h) {
   function draw(ms) {
     if (!U) { raf = 0; return; }
     const dt = Math.min(.05, (ms - prev) / 1000 || 0), w = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio || 1)); prev = ms; if (cv.width !== w) cv.width = cv.height = w;
-    const s = ms / 1000, aim = { idle: .25, thinking: .7, listening: .75 + .25 * Math.sin(s * 5) * Math.sin(s * 1.9), speaking: .95 + .4 * Math.sin(s * 11) * Math.sin(s * 4.3) }[state] ?? .25;
-    amp += (aim - amp) * .1; warm += ((state === 'listening' ? 0 : state === 'thinking' ? .5 : 1) - warm) * .06; clock += still.matches ? 0 : dt * (.55 + amp * (state === 'thinking' ? 2.4 : 1.1));
+    const s = ms / 1000, loud = state === 'speaking' ? Speaker.level() : -1, aim = { idle: .25, thinking: .7, listening: .75 + .25 * Math.sin(s * 5) * Math.sin(s * 1.9), speaking: loud >= 0 ? .35 + loud * 1.15 : .95 + .4 * Math.sin(s * 11) * Math.sin(s * 4.3) }[state] ?? .25;
+    amp += (aim - amp) * (loud >= 0 ? .28 : .1); warm += ((state === 'listening' ? 0 : state === 'thinking' ? .5 : 1) - warm) * .06; clock += still.matches ? 0 : dt * (.55 + amp * (state === 'thinking' ? 2.4 : 1.1));
     gl.viewport(0, 0, w, w); gl.uniform2f(U.R, w, w); gl.uniform1f(U.T, clock + 9); gl.uniform1f(U.A, still.matches ? .3 : amp); gl.uniform1f(U.W, warm); gl.drawArrays(gl.TRIANGLES, 0, 3);
     raf = open && h.S ? requestAnimationFrame(draw) : 0;
   }
 
   /* ----- open and close ----- */
   function show_() {
-    if (!h.S || open) return; halt(); bub.hidden = true; open = true; box.classList.remove('long'); box.hidden = false; document.documentElement.classList.add('talking'); $('#vheard').textContent = ''; pending = null; quiz = !!A.deck();
+    if (!h.S || open) return; Speaker.wake(); halt(); bub.hidden = true; open = true; box.classList.remove('long'); box.hidden = false; document.documentElement.classList.add('talking'); $('#vheard').textContent = ''; pending = null; quiz = !!A.deck();
     SOUND(); chips(); const b = briefing(); show(b); setState('idle'); if (!gl) setup3d(); cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); $('#core').focus();
-    $('#vnote').textContent = NOTES(); again = !!Rec; if (greeted) listen(); else { greeted = true; speak(b, () => open && listen()); }
+    $('#vnote').textContent = NOTES(); $('#vget').hidden = !Speaker.able() || Speaker.on(); again = !!Rec; if (greeted) listen(); else { greeted = true; speak(b, () => open && listen()); }
   }
   const NOTES = () => `Chrome sends speech to Google to turn it into words. ${AI.on() ? 'Questions go to OpenAI.' : 'The rest stays on this device.'}`;
-  function close(talk) { if (!open) return; if (!talk) halt(); open = false; const r = rec; rec = null; try { r?.abort(); } catch {} if (!talk) { turn++; synth?.cancel(); } box.hidden = true; document.documentElement.classList.remove('talking'); cancelAnimationFrame(raf); raf = 0; pending = null; state = 'idle'; if (h.S && !talk) mic.focus({ preventScroll: true }); }
+  function close(talk) { if (!open) return; if (!talk) halt(); open = false; const r = rec; rec = null; try { r?.abort(); } catch {} if (!talk) { turn++; synth?.cancel(); Speaker.stop(); } box.hidden = true; document.documentElement.classList.remove('talking'); cancelAnimationFrame(raf); raf = 0; pending = null; state = 'idle'; if (h.S && !talk) mic.focus({ preventScroll: true }); }
   mic.addEventListener('click', show_);
-  $('#core').addEventListener('click', () => { if (state === 'listening') { hush(); setState('idle'); } else { again = true; listen(); } });
+  $('#core').addEventListener('click', () => { Speaker.wake(); if (state === 'listening') { hush(); setState('idle'); } else { again = true; listen(); } });
   $('#vclose').addEventListener('click', () => close());
-  $('#vmute').addEventListener('click', () => { mute = !mute; try { localStorage.setItem(VK, mute ? 'mute' : 'on'); } catch {} if (mute) synth?.cancel(); SOUND(); });
+  $('#vmute').addEventListener('click', () => { mute = !mute; try { localStorage.setItem(VK, mute ? 'mute' : 'on'); } catch {} if (mute) { synth?.cancel(); Speaker.stop(); } SOUND(); });
+  $('#vget').addEventListener('click', () => { hush(); setState('idle'); acts.voiceGet(); });
   /* the glass bar on every page */
   const send = t => { again = false; run([t]); };
+  for (const q of ['#dchips', '#vchips']) $(q).addEventListener('click', e => { if (e.target.dataset.go) leave(e.target.dataset.go); });
   $('#dchips').addEventListener('click', e => { const s = e.target.dataset.say; if (s) send(s); });
   $('#dform').addEventListener('submit', e => { e.preventDefault(); const i = $('#dtext'), t = i.value.trim(); if (!t) return i.focus(); i.value = ''; send(t); });
-  $('#bclose').addEventListener('click', () => { halt(); clearTimeout(gone); pending = null; bub.hidden = true; chips(); });
+  $('#bclose').addEventListener('click', () => { halt(); clearTimeout(gone); pending = null; asked = ''; bub.hidden = true; chips(); });
   $('#bundo').addEventListener('click', () => { acts.undo(); h.hush(); show('Undone.'); });
   $('#vchips').addEventListener('click', e => { const s = e.target.dataset.say; if (s) { hush(); again = false; run([s]); } });
   $('#vform').addEventListener('submit', e => { e.preventDefault(); const i = $('#vtext'), t = i.value.trim(); i.value = ''; if (t) { hush(); again = false; run([t]); } });
@@ -277,5 +287,5 @@ function makeVoice(h) {
     if (e.key === 'Tab') { const f = [...box.querySelectorAll('button,input')].filter(x => x.offsetParent), a = f[0], z = f.at(-1); if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden && open) { hush(); setState('idle'); } });
-  return { close, parse, chips, reset() { halt(); AI.forget(); pending = null; quiz = false; bub.hidden = true; clearTimeout(gone); $('#dtext').value = ''; } };
+  return { close, parse, chips, sample() { Speaker.wake(); speak('Good evening. Everything is ready. Shall we begin with Triangles?'); }, reset() { halt(); hush(); Speaker.sleep(); asked = ''; AI.forget(); pending = null; quiz = false; bub.hidden = true; clearTimeout(gone); $('#dtext').value = ''; } };
 }

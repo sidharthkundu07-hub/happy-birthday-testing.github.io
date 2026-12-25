@@ -1,0 +1,4 @@
+Speech model: Supertonic 2 by Supertone Inc., https://huggingface.co/Supertone/supertonic-2
+Quantised copy from the sherpa-onnx project. Used here under the BigScience Open RAIL-M License below,
+including the use restrictions in Attachment A. The speech it makes is computer generated.
+
