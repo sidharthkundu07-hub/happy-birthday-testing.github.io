@@ -151,7 +151,7 @@ const makeViews = () => ({
   },
   more() {
     const a = [['ideas', 'Ideas for later', 'Park new projects so they stop distracting you.'], ['backup', 'Reminders and backup', 'Calendar reminders, backup, moving to a new phone.']];
-    return `<div class="band"><h1>More</h1><ul class="links">${a.map(([k, t, d]) => `<li><a href="#${k}"><b>${t}</b><span class="soft">${d}</span></a></li>`).join('')}</ul><button class="btn" type="button" data-a="lock">Lock now</button><p class="soft small" style="margin-top:12px">It also locks when you close it, or after ten minutes away.</p></div>`;
+    return `<div class="band"><h1>More</h1><ul class="links">${a.map(([k, t, d]) => `<li><a href="#${k}"><b>${t}</b><span class="soft">${d}</span></a></li>`).join('')}</ul>${touchOK || touch() ? `<section style="margin-bottom:28px"><h2>Fingerprint</h2><p class="soft">${touch() ? 'On. Your code still works if the fingerprint does not.' : 'Open the app with your fingerprint. Your code stays as a backup.'}</p><button class="btn ${touch() ? '' : 'main'}" type="button" data-a="${touch() ? 'touchOff' : 'touchOn'}">${touch() ? 'Turn off' : 'Turn on fingerprint'}</button></section>` : ''}<button class="btn" type="button" data-a="lock">Lock now</button><p class="soft small" style="margin-top:12px">It also locks when you close it, or after ten minutes away.</p></div>`;
   },
   ideas() {
     return `<div class="band"><h1>Ideas for later</h1><p class="soft">New projects go here first. If one still matters in a month, turn it into a goal.</p><div style="max-width:640px">${ideaForm()}</div>${S.ideas.length ? `<ul style="margin-top:28px">${S.ideas.map(i => `<li class="step" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(i.t)}</b><div class="meta">Added ${nice(i.at)}</div></div><div class="row"><button class="btn quiet" type="button" data-a="promote" data-id="${i.id}">Make it a goal</button><button class="btn quiet" type="button" data-a="dropIdea" data-id="${i.id}">Delete</button></div></li>`).join('')}</ul>` : '<p style="margin-top:28px">Nothing parked yet.</p>'}</div>`;
@@ -241,6 +241,7 @@ const acts = {
   stopTimer() { T = null; timer$.keep(); },
   doneTimer() { const id = T.id, b = S.study.day.blocks.find(b => b.id === id); T = null; timer$.keep(); if (b && !b.done) acts.blk(id); else if (!b) toast('That block has been replanned. Tick it on the timetable if you finished it.'); },
   lock() { lock(); },
+  touchOn() { touchOn(); }, touchOff() { try { localStorage.removeItem(TOUCH); } catch {} render(); toast('Fingerprint turned off'); },
   tick(id) { const { g, p } = findStep(id); change(p.done ? 'Marked as not done' : 'Done', () => { p.done = p.done ? '' : today(); g.touched = today(); }); },
   editStep(id) { const { g, p } = findStep(id); ask('Edit step', stepFields(p), f => change('Saved', () => { Object.assign(p, f); g.touched = today(); }), { del: () => change('Step deleted', () => g.steps = g.steps.filter(x => x !== p)) }); },
   newStep(id) { const g = goal(id); ask('New step', stepFields({ t: '', d: plus(today(), 7), k: 'target', n: '' }), f => change('Step added', () => { g.steps.push({ id: uid(), done: '', ...f }); g.touched = today(); })); },
@@ -282,6 +283,33 @@ async function decrypt(pin) {
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(VAULT.salt), iterations: VAULT.rounds }, raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(VAULT.iv) }, key, bytes(VAULT.data)));
 }
+/* ---------- fingerprint: the phone checks it and only answers yes or no. The code itself is never stored. ---------- */
+const TOUCH = KEY + '-touch', tbtn = $('#touch');
+let touchOK = false, asking = false;
+const touch = () => { try { const t = JSON.parse(localStorage.getItem(TOUCH)); return t && t.id && t.salt === VAULT.salt ? t : null; } catch { return null; } };
+const keepTouch = (id, text) => localStorage.setItem(TOUCH, JSON.stringify({ id, salt: VAULT.salt, plan: text }));
+const verified = r => (new Uint8Array(r.response.authenticatorData ?? r.response.getAuthenticatorData())[32] & 4) !== 0;
+async function touchOn() {
+  try {
+    const r = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'After March' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'After March', displayName: 'After March' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
+    if (!S) return;
+    keepTouch(btoa(String.fromCharCode(...new Uint8Array(r.rawId))), ses.get(OPEN) || JSON.stringify(PLAN)); render(); toast('Fingerprint is on');
+  } catch (e) { toast(e?.name === 'NotAllowedError' ? 'Fingerprint was cancelled. Nothing changed.' : 'This phone or browser could not set up fingerprint. Your code still works.'); }
+}
+async function touchOpen(auto) {
+  const t = touch(); if (!t || asking || S) return; asking = true; gmsg.textContent = '';
+  try {
+    const r = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: bytes(t.id), transports: ['internal'] }], userVerification: 'required', timeout: 60000 } });
+    if (!verified(r)) throw Error('not verified');
+    if (!S) { ses.set(OPEN, t.plan); start(t.plan); }
+  } catch { if (!auto && !S) gmsg.textContent = 'Fingerprint did not work. Try again or use your code.'; }
+  asking = false;
+}
+const showTouch = () => { tbtn.hidden = !touch(); };
+tbtn.addEventListener('click', () => touchOpen(false));
+window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.().then(y => { touchOK = y; if (S && location.hash === '#more') render(); }).catch(() => {});
+
 function start(text) {
   PLAN = JSON.parse(text);
   study ??= makeStudy({ get S() { return S; }, esc, uid, today, gap, plus, nice, fmt, count, change, ask, isDate, render, toast, quiet, beep, wakeAudio, acts, timer: timer$ });
@@ -295,7 +323,7 @@ function start(text) {
 function lock() {
   ses.set(OPEN, null); if (dlg.open) dlg.close(); main.innerHTML = ''; toastEl.hidden = true; past = null; S = null; last = '';
   T = null; clearInterval(beat); bar.hidden = true; document.body.classList.remove('timing'); document.title = 'After March';
-  document.documentElement.classList.add('locked'); gate.hidden = false; code.value = ''; gmsg.textContent = ''; code.focus();
+  document.documentElement.classList.add('locked'); gate.hidden = false; code.value = ''; gmsg.textContent = ''; showTouch(); (touch() ? tbtn : code).focus();
 }
 const fails = () => { try { return JSON.parse(localStorage.getItem(FAIL)) || { n: 0, until: 0 }; } catch { return { n: 0, until: 0 }; } };
 gate.addEventListener('submit', async e => {
@@ -305,7 +333,7 @@ gate.addEventListener('submit', async e => {
   btn.disabled = true; gmsg.textContent = 'Opening';
   try {
     const text = await decrypt(code.value.trim());
-    try { localStorage.removeItem(FAIL); } catch {} ses.set(OPEN, text); code.value = ''; gmsg.textContent = ''; start(text);
+    try { localStorage.removeItem(FAIL); const old = JSON.parse(localStorage.getItem(TOUCH)); if (old?.id && old.salt !== VAULT.salt) keepTouch(old.id, text); } catch {} ses.set(OPEN, text); code.value = ''; gmsg.textContent = ''; start(text);
   } catch (err) {
     if (err?.name !== 'OperationError') { console.error(err); gmsg.textContent = 'Something went wrong. Reload the page and try again.'; }
     else { f.n++; if (f.n % 5 === 0) f.until = Date.now() + 3e4 * (f.n / 5); try { localStorage.setItem(FAIL, JSON.stringify(f)); } catch {} gmsg.textContent = 'Wrong code.'; code.select(); }
@@ -316,13 +344,13 @@ let day = today();
 const stale = () => { const a = +ses.get(AWAY); return a && Date.now() - a > 6e5 && !T; };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { ses.set(AWAY, String(Date.now())); return; }
-  if (S && stale()) lock(); ses.set(AWAY, null);
+  if (S && stale()) { lock(); touchOpen(true); } ses.set(AWAY, null);
   if (S && day !== today() && !dlg.open) { day = today(); render(); }
 });
 setInterval(() => { if (S && day !== today() && !dlg.open && !document.hidden) { day = today(); render(); } }, 3e4);
 
 const held = ses.get(OPEN); try { T = JSON.parse(ses.get(TK)); } catch {}
-if (held && !stale()) { try { start(held); } catch (e) { console.error(e); lock(); } } else { T = null; code.focus(); }
+if (held && !stale()) { try { start(held); } catch (e) { console.error(e); lock(); } } else { T = null; showTouch(); if (touch()) touchOpen(true); else code.focus(); }
 ses.set(AWAY, null);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
