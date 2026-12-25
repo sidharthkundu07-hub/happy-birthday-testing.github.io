@@ -15,7 +15,7 @@ function makeStudy(h) {
 
   /* ----- data ----- */
   const fresh = list => ({ v: 2, by: '2027-01-03', rated: false, subjects: list.map(s => ({ pre: '', ...s, papers: 0, lastPaper: '', chapters: s.chapters.map(([n, m], i) => ({ id: `${s.id}-${i}`, n, m, lv: 2, got: 0, rev: 0, last: '' })) })),
-    schoolDays: [1, 2, 3, 4, 5], holidayTill: '2027-01-03', leaveFrom: '2027-02-01', startFree: '08:30', startSchool: '16:30', perFree: 14, perSchool: 7, bed: '01:00', off: [], day: { d: '', blocks: [] }, log: {}, scores: [], mistakes: [], cards: [] });
+    schoolDays: [1, 2, 3, 4, 5], holidayTill: '2027-01-03', leaveFrom: '2027-02-01', startFree: '08:30', startSchool: '16:30', perFree: 14, perSchool: 7, bed: '01:00', off: [], day: { d: '', blocks: [] }, log: {}, scores: [], mistakes: [], cards: [], told: {}, place: null });
   function clean(x, list) {
     const f = fresh(list); if (!x || typeof x !== 'object' || !Array.isArray(x.subjects)) return f;
     const arr = v => Array.isArray(v) ? v.filter(i => i && typeof i === 'object') : [], str = (v, d = '') => typeof v === 'string' ? v : d, int = (v, a, b, d) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d;
@@ -33,6 +33,8 @@ function makeStudy(h) {
     o.scores = arr(x.scores).filter(p => isDate(p.d) && Number.isFinite(p.got) && Number.isFinite(p.max) && p.max > 0).map(p => ({ id: id(p.id), s: str(p.s), d: p.d, got: p.got, max: p.max, parts: arr(p.parts).filter(q => Number.isFinite(q.got) && Number.isFinite(q.max) && q.max > 0).map(q => ({ n: str(q.n, 'Section'), got: q.got, max: q.max, min: int(q.min, 0, 400, 0) })) }));
     o.cards = arr(x.cards).filter(c => str(c.q)).map(c => ({ id: id(c.id), s: str(c.s), q: c.q, a: str(c.a), box: int(c.box, 0, 9, 0), due: date(c.due, today()) }));
     o.mistakes = arr(x.mistakes).filter(m => str(m.t)).map(m => ({ id: id(m.id), s: str(m.s), t: m.t, fix: str(m.fix), why: WHY.includes(m.why) ? m.why : WHY[0], box: int(m.box, 0, 4, 0), due: date(m.due, today()) }));
+    o.told = Object.fromEntries(Object.entries(x.told && typeof x.told === 'object' ? x.told : {}).filter(([k, v]) => /^[\w-]{1,60}$/.test(k) && Array.isArray(v)).map(([k, v]) => [k, [...new Set(v.filter(n => Number.isInteger(n) && n >= 0 && n < 30))]]));
+    o.place = typeof x.place?.c === 'string' && Number.isInteger(x.place.i) && x.place.i >= 0 ? { c: x.place.c, i: x.place.i } : null;
     if (x.v !== 2) { o.bed = f.bed; o.perFree = Math.max(o.perFree, f.perFree); o.perSchool = Math.max(o.perSchool, f.perSchool); o.fix = true; }   /* later nights, earlier finish */
     if (x.fix === true) o.fix = true;
     return o;
@@ -75,7 +77,7 @@ function makeStudy(h) {
   const mistakeRow = m => `<li class="mis" style="--c:${subject(m.s)?.color || '#888888'}"><b>${esc(m.t)}</b><div class="meta">${tag(subject(m.s))}<span>${esc(m.why)}</span><span>${m.box > 3 ? 'Fixed' : gap(m.due) <= 0 ? 'Due now' : `Again ${nice(m.due)}`}</span></div>${m.fix ? `<details><summary>Show the right answer</summary><p>${esc(m.fix)}</p></details>` : ''}<div class="row">${m.box < 4 && gap(m.due) <= 0 ? `<button class="btn" type="button" data-a="misOk" data-id="${m.id}">Got it right</button><button class="btn" type="button" data-a="misNo" data-id="${m.id}">Missed again</button>` : ''}<button class="btn quiet" type="button" data-a="misEdit" data-id="${m.id}" aria-label="Edit ${esc(m.t)}">Edit</button></div></li>`;
   const mistakesDue = () => { const due = dueMistakes(); return `<section><div class="row apart"><h2>Mistakes to retry</h2><button class="btn quiet" type="button" data-a="misNew">Add one</button></div>${due.length ? `<ul>${due.slice(0, 3).map(mistakeRow).join('')}</ul>${due.length > 3 ? `<a class="btn" href="#mistakes">See all ${due.length}</a>` : ''}` : '<p class="soft">Nothing due. Whenever you lose a mark, add it here. It will come back until you get it right.</p>'}</section>`; };
   const tipOfDay = () => TIPS.general[P.num(today()) % TIPS.general.length];
-  const tabs = on => `<div class="tabs scroll">${[['study', 'Timetable'], ['cards', 'Cards'], ['paper', 'Paper'], ['syllabus', 'Syllabus'], ['scores', 'Scores'], ['mistakes', 'Mistakes'], ['tips', 'Tips'], ['setup', 'Set up']].map(([k, t]) => `<a href="#${k}" ${k === on ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
+  const tabs = on => `<div class="tabs scroll">${[['study', 'Timetable'], ['stories', 'Stories'], ['cards', 'Cards'], ['paper', 'Paper'], ['syllabus', 'Syllabus'], ['scores', 'Scores'], ['mistakes', 'Mistakes'], ['tips', 'Tips'], ['setup', 'Set up']].map(([k, t]) => `<a href="#${k}" ${k === on ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
   const page = (on, title, sub, body) => `<div class="band">${tabs(on)}<h1>${title}</h1><p class="soft">${sub}</p>${body}</div>`;
   const rateNudge = () => st().rated ? '' : `<p class="note"><b>Make this timetable yours.</b> Every chapter is set to Okay right now. <a href="#syllabus">Mark your weak and strong chapters</a> and it will rebuild around them. Takes three minutes.</p>`;
 
@@ -269,5 +271,5 @@ function makeStudy(h) {
       s.schoolDays = [0, 1, 2, 3, 4, 5, 6].filter(i => f[`sd${i}`]); s.off = f.off.split('\n').map(x => x.trim()).filter(isDate); replan(); sync(); });
     location.hash = 'study';
   }
-  return { views, acts, fresh, clean, ensure, sync, over, nextExam, exams, streak, todayList, bars, mistakesDue, cardsDue, tipOfDay, rateNudge, saveSetup, tick, hm, blockName, shorten, api };
+  return { views, acts, fresh, clean, ensure, sync, over, nextExam, exams, streak, todayList, bars, mistakesDue, cardsDue, tipOfDay, rateNudge, page, saveSetup, tick, hm, blockName, shorten, api };
 }

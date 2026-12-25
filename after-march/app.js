@@ -23,7 +23,7 @@ const rel = d => { const g = gap(d); return g === 0 ? 'today' : g === 1 ? 'tomor
 
 /* ---------- state ---------- */
 const VERSION = 2, HABITS = ['Slept eight hours', 'Phone in another room', 'Went through my mistakes', 'Moved for 20 minutes'];
-let PLAN, study, voice;
+let PLAN, study, stories, voice;
 const makeHabits = () => HABITS.map((t, i) => ({ id: `h-${i}`, t, days: [] }));
 const fresh = () => ({ v: VERSION, study: study.fresh(PLAN.subjects), habits: makeHabits(), todos: [], goals: PLAN.goals.map(g => ({ ...g, note: '', noteAt: '', touched: '', paused: false, steps: g.steps.map((x, i) => ({ ...x, id: `${g.id}-${i}`, done: '' })) })), ideas: [], backupAt: '' });
 /* Rebuilds saved or imported data field by field, so a damaged file cannot break the app. */
@@ -118,7 +118,7 @@ const makeViews = () => ({
       n = gap(ex.exam); h = n === 0 ? `${esc(ex.name)} paper today` : `${n === 1 ? 'day' : 'days'} until ${esc(ex.name)}`;
       sub = `${gap(end) === n ? 'This is your last board paper.' : `Last paper in ${gap(end)} days.`}`;
       side = `<div class="stats"><div><strong>${done} of ${day.length}</strong><span>blocks done today</span><div class="prog" style="--c:var(--hot)"><i style="width:${day.length ? done / day.length * 100 : 0}%"></i></div></div><div><strong>${count(run, 'day')}</strong><span>study streak</span></div>${study.bars()}</div>`;
-      blocks = `${study.rateNudge()}${study.todayList()}</div><div>${todoBlock()}${habitBlock()}${study.cardsDue()}${study.mistakesDue()}${lateBlock}${rest.length ? `<section><h2>Cannot wait for March</h2><p class="soft">Small jobs. Do them in a break, then go back.</p>${list(rest)}</section>` : ''}<section class="tip"><h2>Tip for today</h2><p>${esc(study.tipOfDay())}</p><a href="#tips">All study tips</a></section>`;
+      blocks = `${study.rateNudge()}${study.todayList()}</div><div>${todoBlock()}${habitBlock()}${stories.card()}${study.cardsDue()}${study.mistakesDue()}${lateBlock}${rest.length ? `<section><h2>Cannot wait for March</h2><p class="soft">Small jobs. Do them in a break, then go back.</p>${list(rest)}</section>` : ''}<section class="tip"><h2>Tip for today</h2><p>${esc(study.tipOfDay())}</p><a href="#tips">All study tips</a></section>`;
     } else {
       const wk = all.filter(x => gap(x.p.d) >= 0 && gap(x.p.d) <= 7), mo = all.filter(x => gap(x.p.d) > 7 && gap(x.p.d) <= 30);
       n = nextBig ? gap(nextBig.p.d) : 0; h = nextBig ? `${n === 1 ? 'day' : 'days'} until ${esc(nextBig.p.t)}` : 'Nothing left on the plan';
@@ -131,7 +131,7 @@ const makeViews = () => ({
     const nudge = age === null || age > 30 ? `<section><p><b>${age === null ? 'No backup yet.' : `Last backup was ${age} days ago.`}</b> This plan lives only on this device. <a href="#backup" style="color:inherit">Save a copy and add the dates to your calendar</a>.</p></section>` : '';
     return `<div class="band hero"><div>${nextBig || end ? `<h1>${n ? `<span class="n">${n}</span>` : ''}${h}</h1>` : `<h1>${h}</h1>`}<p>${sub}</p></div>${side || yearMap()}</div><div class="band cols"><div>${blocks}${idea}${nudge}</div></div>`;
   },
-  ...study.views,
+  ...study.views, ...stories.views,
   year() {
     const by = {}; S.goals.filter(g => !g.paused).flatMap(g => g.steps.map(p => ({ g, p }))).sort(byDate).forEach(x => (by[x.p.d.slice(0, 7)] ??= []).push(x));
     const now = today().slice(0, 7), months = Object.entries(by).filter(([m, r]) => m >= now || r.some(x => !x.p.done && !passed(x.g, x.p)));
@@ -172,13 +172,13 @@ let last = '';
 function render() {
   if (!study || !S) return;
   if (study.ensure()) save();
-  const h = location.hash.slice(1) || 'today', g = h.startsWith('g-') && goal(h.slice(2)), v = g ? 'goal' : (h !== 'goal' && Object.hasOwn(views, h)) ? h : h.startsWith('g-') ? 'goals' : 'today';
+  const h = location.hash.slice(1) || 'today', g = h.startsWith('g-') && goal(h.slice(2)), tale = h.startsWith('s-') && stories.has(h.slice(2)) && h.slice(2), v = tale ? 'story' : h.startsWith('s-') ? 'stories' : g ? 'goal' : (h !== 'goal' && h !== 'story' && Object.hasOwn(views, h)) ? h : h.startsWith('g-') ? 'goals' : 'today';
   const act = document.activeElement, keep = act?.dataset?.a && main.contains(act) ? `[data-a="${act.dataset.a}"]${act.dataset.id ? `[data-id="${act.dataset.id}"]` : ''}${act.dataset.v ? `[data-v="${act.dataset.v}"]` : ''}` : '';
   const drafts = ['idea', 'todo'].map(i => [i, $('#' + i)?.value]).filter(x => x[1]);
-  main.innerHTML = views[v](g); document.body.classList.toggle('sitting', !!$('.exam-on')); voice?.chips();
+  stories.left(v); main.innerHTML = views[v](tale || g); document.body.classList.toggle('telling', !!tale); document.body.classList.toggle('sitting', !!$('.exam-on')); voice?.chips();
   const tab = $('.tabs [aria-current]'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft - 60;
   if (last === h) for (const [i, v] of drafts) if ($('#' + i)) $('#' + i).value = v;
-  document.querySelectorAll('nav a').forEach(a => a.hash === '#' + (v === 'goal' ? 'goals' : ['cards', 'paper', 'syllabus', 'scores', 'mistakes', 'tips', 'setup'].includes(v) ? 'study' : ['ideas', 'backup'].includes(v) ? 'more' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('nav a').forEach(a => a.hash === '#' + (v === 'goal' ? 'goals' : ['stories', 'story', 'cards', 'paper', 'syllabus', 'scores', 'mistakes', 'tips', 'setup'].includes(v) ? 'study' : ['ideas', 'backup'].includes(v) ? 'more' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (last !== h) { if (last) { scrollTo(0, 0); main.focus({ preventScroll: true }); } last = h; }
   else if (keep) $(keep, main)?.focus({ preventScroll: true });
   $('#yr').textContent = new Date().getFullYear();
@@ -332,8 +332,9 @@ window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.().th
 function start(text) {
   PLAN = JSON.parse(text);
   study ??= makeStudy({ get S() { return S; }, esc, uid, today, gap, plus, nice, fmt, count, change, ask, isDate, render, toast, quiet, beep, wakeAudio, acts, timer: timer$ });
-  views ??= makeViews(); for (const k in study.acts) acts[k] = study.acts[k];
-  voice ??= makeVoice({ get S() { return S; }, esc, uid, today, gap, nice, fmt, count, change, isDate, render, toast, study, acts, timer: timer$, canUndo: () => !!past, mark: () => past, hush: () => { toastEl.hidden = true; },
+  stories ??= makeStories({ get S() { return S; }, esc, uid, today, count, change, render, toast, save, page: study.page, leave: (a, q) => voice.leave(a, q), pickVoice: () => voice.pickVoice() });
+  views ??= makeViews(); for (const m of [study, stories]) for (const k in m.acts) acts[k] = m.acts[k];
+  voice ??= makeVoice({ get S() { return S; }, esc, uid, today, gap, nice, fmt, count, change, isDate, render, toast, study, stories, acts, timer: timer$, canUndo: () => !!past, mark: () => past, hush: () => { toastEl.hidden = true; },
     group(fn) { const before = JSON.stringify(S); fn(); if (S && JSON.stringify(S) !== before) past = before; } });
   voice.chips();
   load(); S.todos = S.todos.filter(t => !t.done || t.done === today()); study.sync(); save();
@@ -343,6 +344,7 @@ function start(text) {
   navigator.storage?.persist?.().catch(() => {});
 }
 function lock() {
+  stories?.end();
   voice?.close(); voice?.reset();
   ses.set(OPEN, null); if (dlg.open) dlg.close(); main.innerHTML = ''; toastEl.hidden = true; past = null; S = null; last = '';
   T = null; clearInterval(beat); bar.hidden = true; document.body.classList.remove('timing'); document.title = 'After March';

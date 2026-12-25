@@ -52,6 +52,7 @@ function makeVoice(h) {
   function parse(raw) {
     const t = norm(raw), has = r => r.test(t); let m; if (!t) return null;
     if (has(/^(stop listening|goodbye|bye|close|exit|go away|thank you|thanks|shukriya|never ?mind|cancel)\b/)) return say(/thank|shukriya/.test(t) ? 'Any time. Back to work.' : 'Standing by.', null, { close: true });
+    if (!quiz && (m = h.stories.match(raw))) return m.b ? say('', () => h.stories.open(m.b.id, true), { close: true }) : say(m.missing ? 'I have stories for Science and Social Science. Pick one here.' : 'Here are the stories.', () => location.hash = 'stories', { close: true });
     if (!quiz && (m = edit(raw))) return m;
     if (has(/\b(reset|erase|delete|wipe|remove)\b/)) return say('Tell me the one thing to delete, like delete goal Rocket. I cannot reset the whole app.');
     /* free text first, so its words are never read as commands */
@@ -195,8 +196,8 @@ function makeVoice(h) {
   let asked = '';
   const doubt = t => ASKS.test(norm(t)) && !FREE.test(t) && !edit(t) && !/\b(tips?|briefing|status|report|advice|plan|timetable|schedule|today|now|next|left|day off|half marks?)\b/i.test(t);
   function offer(q) { $('#vheard').textContent = q; const from = h.mark(); asked = q; answer({ text: 'That is a job for an AI. Choose one below. It is free, and your question goes with you.', hush: true }, from); }
-  function leave(app) {
-    const q = `I am in Class 10 CBSE, preparing for the boards. Explain clearly and give the answer in the way that gets full marks: ${asked}`, url = app === 'gpt' ? `https://chatgpt.com/?q=${encodeURIComponent(q)}` : 'https://gemini.google.com/app';
+  function leave(app, own) {
+    const q = `I am in Class 10 CBSE, preparing for the boards. Explain clearly and give the answer in the way that gets full marks: ${own || asked}`, url = app === 'gpt' ? `https://chatgpt.com/?q=${encodeURIComponent(q)}` : 'https://gemini.google.com/app';
     hush(); setState('idle'); navigator.clipboard?.writeText(q).then(() => h.toast('Question copied. If the box is empty, paste it.'), () => {}); window.open(url, '_blank', 'noopener');
   }
   /* Show and speak a reply. from = the undo point before it, so the reply can offer Undo. */
@@ -207,7 +208,7 @@ function makeVoice(h) {
     speak(r.text, () => { if (open) r.hush ? setState('idle') : again ? listen() : setState('idle'); });
   }
   function run(list) {
-    halt(); asked = ''; if (!pending && (AI.on() ? wantsAI(list[0]) : !quiz && doubt(list[0]))) { if (AI.on()) return think(list[0]); return offer(list[0]); }
+    halt(); asked = ''; if (!pending && !h.stories.match(list[0]) && (AI.on() ? wantsAI(list[0]) : !quiz && doubt(list[0]))) { if (AI.on()) return think(list[0]); return offer(list[0]); }
     const from = h.mark(); let r = null, heard = list[0];
     if (pending) { const f = pending; for (const a of list) { r = /^\s*(cancel|never ?mind)\b/i.test(a) ? say('Cancelled.') : f(a); if (r) { heard = a; break; } } if (!r) { r = say(ask1?.hint || 'I did not catch the subject. Say maths, science, English, social science or Hindi.', null, { ask: f, hint: ask1?.hint, chips: ask1?.chips }); } pending = null; }
     else for (const a of list) if (r = parse(a)) { heard = a; break; }
@@ -287,5 +288,5 @@ function makeVoice(h) {
     if (e.key === 'Tab') { const f = [...box.querySelectorAll('button,input')].filter(x => x.offsetParent), a = f[0], z = f.at(-1); if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden && open) { hush(); setState('idle'); } });
-  return { close, parse, chips, sample() { Speaker.wake(); speak('Good evening. Everything is ready. Shall we begin with Triangles?'); }, reset() { halt(); hush(); Speaker.sleep(); asked = ''; AI.forget(); pending = null; quiz = false; bub.hidden = true; clearTimeout(gone); $('#dtext').value = ''; } };
+  return { close, parse, chips, leave, pickVoice, sample() { Speaker.wake(); speak('Good evening. Everything is ready. Shall we begin with Triangles?'); }, reset() { halt(); hush(); Speaker.sleep(); asked = ''; AI.forget(); pending = null; quiz = false; bub.hidden = true; clearTimeout(gone); $('#dtext').value = ''; } };
 }

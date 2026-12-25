@@ -1,6 +1,6 @@
 /* Newest version when online, saved copy when offline. */
-const CACHE = 'after-march-9';
-const FILES = ['./', 'index.html', 'styles.css?v=9', 'plan.js?v=9', 'tips.js?v=9', 'cards.js?v=9', 'planner.js?v=9', 'study.js?v=9', 'ai.js?v=9', 'speaker.js?v=9', 'edit.js?v=9', 'voice.js?v=9', 'app.js?v=9', 'manifest.webmanifest', 'fonts/schibsted-grotesk.woff2', 'icons/icon-192.png'];
+const CACHE = 'after-march-10';
+const FILES = ['./', 'index.html', 'styles.css?v=10', 'plan.js?v=10', 'tips.js?v=10', 'cards.js?v=10', 'planner.js?v=10', 'study.js?v=10', 'stories-science.js?v=10', 'stories-sst.js?v=10', 'ai.js?v=10', 'speaker.js?v=10', 'speech.js?v=10', 'story.js?v=10', 'edit.js?v=10', 'voice.js?v=10', 'app.js?v=10', 'manifest.webmanifest', 'fonts/schibsted-grotesk.woff2', 'icons/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('after-march-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
