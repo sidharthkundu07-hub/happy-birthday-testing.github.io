@@ -3,10 +3,10 @@
    parse() never changes anything: it returns what to do, or null when it does not understand. */
 function makeVoice(h) {
   const { esc, uid, today, gap, nice, fmt, count, change, isDate } = h, P = Planner, A = h.study.api, acts = h.acts;
-  const $ = q => document.querySelector(q), box = $('#voice'), mic = $('#mic'), VK = 'after-march-voice';
+  const $ = (q, el = document) => el.querySelector(q), bub = $('#bubble'), dock = $('#dock'), box = $('#voice'), mic = $('#mic'), VK = 'after-march-voice';
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let mute = false; try { mute = localStorage.getItem(VK) === 'mute'; } catch {}
-  let open = false, state = 'idle', rec = null, pending = null, quiz = false, tries = 0, turn = 0;
+  let greeted = false, open = false, state = 'idle', rec = null, pending = null, quiz = false, tries = 0, turn = 0;
 
   /* ----- understanding ----- */
   const NUM = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, ek: 1, teen: 3, char: 4, paanch: 5 };
@@ -135,12 +135,12 @@ function makeVoice(h) {
   function speak(text, then) {
     const id = ++turn, end = () => { if (id === turn) { turn++; then?.(); } };
     if (mute || !synth || !text) { setTimeout(end, 500); return; }
-    setState('speaking'); synth.cancel();
+    setState('speaking'); synth.cancel(); if (text.length > 420) text = `${text.slice(0, 420).replace(/[^.?!]*$/, '') || text.slice(0, 420)} The rest is on the screen.`;
     const u = new SpeechSynthesisUtterance(text.replace(/−/g, ' minus ').replace(/×/g, ' times ').replace(/÷/g, ' divided by ').replace(/²/g, ' squared').replace(/³/g, ' cubed').replace(/√/g, ' root ').replace(/°/g, ' degrees').replace(/→/g, ' gives '));
     u.lang = 'en-GB'; u.rate = 1.03; u.pitch = .85; const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; }
     u.onend = u.onerror = end; setTimeout(end, 2500 + text.length * 95); synth.speak(u);
   }
-  const NOTE = { idle: 'Tap the core to talk', listening: 'Listening', speaking: 'Speaking', off: 'Type a command below' };
+  const NOTE = { idle: 'Tap the core to talk', listening: 'Listening', speaking: 'Speaking', off: 'Type below', thinking: 'Thinking' };
   function setState(s) { state = s; if (open) { $('#vstate').textContent = NOTE[s === 'idle' && !Rec ? 'off' : s]; box.dataset.s = s; $('#core').setAttribute('aria-label', s === 'listening' ? 'Stop listening' : 'Talk'); } }
   function listen() {
     if (!open || !Rec) return setState('idle'); hush();
@@ -153,29 +153,69 @@ function makeVoice(h) {
     try { r.start(); } catch { rec = null; setState('idle'); }
   }
   function hush() { turn++; synth?.cancel(); const r = rec; rec = null; try { r?.abort(); } catch {} }
-  const show = text => { $('#vsay').textContent = text; stats(); };
+  let gone = 0;
+  function show(text, undo) {
+    clearTimeout(gone); const long = text.length > 220;
+    if (open) { $('#vsay').textContent = text; box.classList.toggle('long', long); stats(); return; }
+    h.hush(); bub.hidden = !text; $('p', bub).textContent = text; $('#bundo').hidden = !undo; $('div', bub).scrollTop = 0;
+    if (text && text !== 'Thinking' && !long && !pending && !quiz) gone = setTimeout(() => bub.hidden = true, 5000 + text.length * 70);
+  }
+  /* ----- the AI: gets a short summary of the plan, answers, and may ask for commands ----- */
+  const clip = (t, n) => String(t).slice(0, n);
+  function plan() {
+    const s = A.st(), subs = P.active(s), c = A.card(), lv = ['', 'weak', 'okay', 'strong'];
+    return [`Now: ${new Intl.DateTimeFormat('en-IN', { dateStyle: 'full', timeStyle: 'short' }).format(new Date())}.`, briefing(),
+      `Today: ${s.day.blocks.map(b => `${b.t} ${name(b)} (${subject(b)}, ${b.kind}${b.done ? ', done' : ''})`).join('; ') || 'nothing planned'}.`,
+      `Papers: ${subs.map(x => `${x.name} ${x.exam}${x.pre ? `, pre-board ${x.pre}` : ''}`).join('; ')}.`, `Studied today: ${hrs(s.log[today()] || 0)}. Streak ${h.study.streak()}.`,
+      ...subs.map(x => `${x.name} chapters: ${x.chapters.map(c => `${c.n} [${lv[c.lv]}${P.toLearn(s, c, today()) ? '' : ', learnt'}]`).join('; ')}.`),
+      s.scores.length && `Recent scores: ${s.scores.slice(-5).map(p => `${subs.find(x => x.id === p.s)?.name || p.s} ${p.got}/${p.max}`).join('; ')}.`,
+      `Goals, next step: ${h.S.goals.filter(g => !g.paused).map(g => { const p = g.steps.filter(p => !p.done && gap(p.d) >= 0).sort((a, b) => a.d < b.d ? -1 : 1)[0]; return p && `${g.name}: ${clip(p.t, 80)} by ${p.d}`; }).filter(Boolean).join('; ')}.`,
+      quiz && c && `Quiz card on screen: ${clip(c.q, 300)} Answer: ${clip(c.a, 300)}`].filter(Boolean).join('\n');
+  }
+  const ASKS = /^((hey |ok )?jarvis )?(explain|why|solve|derive|define|describe|compare|write|make|give|suggest|help me|samjha\w*|tell me (?!what is next)|difference|(what )?should i (focus|improve|work on|study for)|can i|who|where|how (do|does|can|to|should|is|are)|what (is|are|does|do you|if|was|were) (?!(my )?(next|left|now|the (time|date))))/;
+  const FREE = /^\s*(please )?(remind me|(add|save|park|note|new|log|create|make)( an?| this| new| the| my)? (task|to ?do|reminder|idea|mistakes?))\b/i;
+  const wantsAI = t => { const n = norm(t); return !FREE.test(t) && (ASKS.test(n) || n.split(' ').length > 11 || / (and|then|aur) .*\b(start|mark|add|finish\w*|done|hours?|quiz|replan)\b/.test(n)); };
+  const NEVER = /\b(lock|delete|reset|erase|remove|wipe)\b/i;
+  let busy = null;
+  const halt = () => { busy?.abort(); busy = null; };
+  async function think(text) {
+    halt(); const me = busy = new AbortController(), late = setTimeout(() => me.abort('late'), 45000); $('#vheard').textContent = text; setState('thinking'); show('Thinking');
+    let a, err; try { a = await AI.ask(clip(text, 2000), plan(), me.signal); } catch (e) { err = e; }
+    clearTimeout(late); if (busy !== me || !h.S) return; busy = null;
+    if (err) return answer({ text: err.shown ? err.message : 'The AI took too long. Ask again.' }, h.mark());
+    const from = h.mark(), out = []; let done = '';
+    h.group(() => { for (const c of a.commands) { const r = NEVER.test(c) ? null : parse(c); if (!r || r.ask || !r.run) { out.push(r?.text && !r.ask ? r.text : `I could not do this: ${c}.`); continue; } const x = r.run(); out.push(r.text ?? (typeof x === 'string' ? x : '')); if (r.close) done = true; if (!h.S) break; } });
+    if (h.S) answer({ text: [a.say, ...out].filter(Boolean).join('\n') || 'Nothing to change.', close: done }, from);
+  }
+  /* Show and speak a reply. from = the undo point before it, so the reply can offer Undo. */
+  function answer(r, from) {
+    show(r.text, h.mark() !== from && h.canUndo()); chips();
+    if (!open) { setState('idle'); return; }
+    if (r.close) { close(true); show(r.text, h.mark() !== from && h.canUndo()); speak(r.text); return; }
+    speak(r.text, () => { if (open) r.hush ? setState('idle') : again ? listen() : setState('idle'); });
+  }
   function run(list) {
-    let r = null, heard = list[0];
+    halt(); if (AI.on() && !pending && wantsAI(list[0])) return think(list[0]);
+    const from = h.mark(); let r = null, heard = list[0];
     if (pending) { const f = pending; for (const a of list) { r = /^\s*(cancel|never ?mind)\b/i.test(a) ? say('Cancelled.') : f(a); if (r) { heard = a; break; } } if (!r) { r = say('I did not catch the subject. Say maths, science, English, social science or Hindi.', null, { ask: f }); } pending = null; }
     else for (const a of list) if (r = parse(a)) { heard = a; break; }
-    $('#vheard').textContent = heard; r ||= say(`I did not understand that, so I changed nothing. ${EX}`);
+    if (!r && AI.on()) return think(list[0]);
+    $('#vheard').textContent = heard; r ||= say(wantsAI(heard) ? 'That needs the AI. Turn it on in More, then ask me again.' : `I did not understand that, so I changed nothing. ${EX}`);
     let text = r.text; const out = r.run?.(); if (text === null) text = typeof out === 'string' ? out : '';
     if (!h.S) return;                                   /* locked by voice */
     pending = r.ask || null;
     if (r.next) { const c = A.card(); if (c) text = c.q; else { quiz = false; text = 'That is all for today. Good work.'; } }
-    show(text); chips();
-    if (r.close) { close(true); if (text) h.toast(text); speak(text); return; }
-    speak(text, () => { if (open) r.hush ? setState('idle') : again ? listen() : setState('idle'); });
+    answer({ text, close: r.close, hush: r.hush }, from);
   }
   let again = false;                                    /* keep the conversation going only when it began by voice */
-  const chips = () => { $('#vchips').innerHTML = (quiz && A.deck() ? A.deck().open ? ['Knew it', 'Missed it', 'Stop'] : ['Show answer', 'Stop'] : ['Briefing', 'What is next', 'Start', 'Done', 'Quiz me', 'Only 2 hours left', 'Days until boards', 'Undo']).map(c => `<button type="button" data-say="${c}">${c}</button>`).join(''); };
+  const chips = () => { const list = (quiz && A.deck() ? A.deck().open ? ['Knew it', 'Missed it', 'Stop'] : ['Show answer', 'Stop'] : ['Briefing', 'What is next', 'Start', 'Done', 'Quiz me', 'Only 2 hours left', ...(AI.on() ? ['What should I focus on?', 'Give me a hard question'] : []), 'Days until boards', 'Undo']).map(c => `<button type="button" data-say="${c}">${c}</button>`).join(''); for (const q of ['#vchips', '#dchips']) if ($(q).innerHTML !== list) $(q).innerHTML = list; };
   const stats = () => { const d = A.st().day.blocks, e = h.study.nextExam(); $('#vstats').innerHTML = [[`${d.filter(b => b.done).length}/${d.length}`, 'blocks'], e && [gap(e.exam), `days to ${e.name}`], [h.study.streak(), 'day streak'], [A.cardDue().length, 'cards due']].filter(Boolean).map(([n, t]) => `<div><b>${n}</b><span>${esc(t)}</span></div>`).join(''); };
 
   /* ----- the core: rings and a wave drawn on a canvas; the outer arc is today's progress ----- */
   const cv = $('#vcv'), g2 = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)'); let raf = 0, amp = .2;
   function draw(ms) {
     const t = still.matches ? 0 : ms / 1000, px = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, R = w / 2; if (cv.width !== Math.round(w * px)) cv.width = cv.height = Math.round(w * px);
-    const aim = { idle: .16, listening: .55 + .3 * Math.sin(t * 7) * Math.sin(t * 2.3), speaking: .7 + .3 * Math.sin(t * 13) * Math.sin(t * 5) }[state] || .16; amp += (aim - amp) * .12;
+    const aim = { idle: .16, listening: .55 + .3 * Math.sin(t * 7) * Math.sin(t * 2.3), thinking: .45 + .25 * Math.sin(t * 4), speaking: .7 + .3 * Math.sin(t * 13) * Math.sin(t * 5) }[state] || .16; amp += (aim - amp) * .12;
     const hot = '#ffb23e', cool = '#7fe0dc', main = state === 'listening' ? cool : hot; g2.setTransform(px, 0, 0, px, 0, 0); g2.clearRect(0, 0, w, w); g2.translate(R, R);
     const arc = (r, a, b, lw, c, al = 1) => { g2.globalAlpha = al; g2.strokeStyle = c; g2.lineWidth = lw; g2.beginPath(); g2.arc(0, 0, r, a, b); g2.stroke(); };
     const glow = g2.createRadialGradient(0, 0, 0, 0, 0, R * .8); glow.addColorStop(0, main); glow.addColorStop(.35, main + '55'); glow.addColorStop(1, main + '00'); g2.globalAlpha = .35 + amp * .5; g2.fillStyle = glow; g2.beginPath(); g2.arc(0, 0, R * .8, 0, 7); g2.fill();
@@ -189,15 +229,24 @@ function makeVoice(h) {
 
   /* ----- open and close ----- */
   function show_() {
-    if (!h.S || open) return; open = true; box.hidden = false; document.documentElement.classList.add('talking'); $('#vheard').textContent = ''; pending = null; quiz = !!A.deck();
+    if (!h.S || open) return; halt(); bub.hidden = true; open = true; box.classList.remove('long'); box.hidden = false; document.documentElement.classList.add('talking'); $('#vheard').textContent = ''; pending = null; quiz = !!A.deck();
     $('#vmute').textContent = mute ? 'Voice off' : 'Voice on'; $('#vmute').setAttribute('aria-pressed', String(!mute)); chips(); const b = briefing(); show(b); setState('idle'); cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); $('#core').focus();
-    again = !!Rec; speak(b, () => open && listen());
+    $('#vnote').textContent = NOTES(); again = !!Rec; if (greeted) listen(); else { greeted = true; speak(b, () => open && listen()); }
   }
-  function close(talk) { if (!open) return; open = false; const r = rec; rec = null; try { r?.abort(); } catch {} if (!talk) { turn++; synth?.cancel(); } box.hidden = true; document.documentElement.classList.remove('talking'); cancelAnimationFrame(raf); raf = 0; pending = null; state = 'idle'; if (h.S && !talk) mic.focus({ preventScroll: true }); }
+  const NOTES = () => `Your browser turns speech into words, and Chrome uses Google's servers for that. ${AI.on() ? 'Questions go to OpenAI with a short summary of your plan.' : 'Everything else happens on this device.'}`;
+  function close(talk) { if (!open) return; if (!talk) halt(); open = false; const r = rec; rec = null; try { r?.abort(); } catch {} if (!talk) { turn++; synth?.cancel(); } box.hidden = true; document.documentElement.classList.remove('talking'); cancelAnimationFrame(raf); raf = 0; pending = null; state = 'idle'; if (h.S && !talk) mic.focus({ preventScroll: true }); }
   mic.addEventListener('click', show_);
   $('#core').addEventListener('click', () => { if (state === 'listening') { hush(); setState('idle'); } else { again = true; listen(); } });
   $('#vclose').addEventListener('click', () => close());
   $('#vmute').addEventListener('click', () => { mute = !mute; try { localStorage.setItem(VK, mute ? 'mute' : 'on'); } catch {} if (mute) synth?.cancel(); $('#vmute').textContent = mute ? 'Voice off' : 'Voice on'; $('#vmute').setAttribute('aria-pressed', String(!mute)); });
+  /* the glass bar on every page */
+  const send = t => { again = false; run([t]); };
+  $('#dchips').addEventListener('click', e => { const s = e.target.dataset.say; if (s) send(s); });
+  $('#dform').addEventListener('submit', e => { e.preventDefault(); const i = $('#dtext'), t = i.value.trim(); if (!t) return i.focus(); i.value = ''; send(t); });
+  $('#bclose').addEventListener('click', () => { halt(); clearTimeout(gone); pending = null; bub.hidden = true; });
+  $('#bundo').addEventListener('click', () => { acts.undo(); h.hush(); show('Undone.'); });
+  let was = 0; addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - was) > 12) { dock.classList.toggle('slim', y > was && y > 80); was = y; } }, { passive: true });
+  dock.addEventListener('pointermove', e => { const r = dock.getBoundingClientRect(); dock.style.setProperty('--gx', `${e.clientX - r.left}px`); });
   $('#vchips').addEventListener('click', e => { const s = e.target.dataset.say; if (s) { hush(); again = false; run([s]); } });
   $('#vform').addEventListener('submit', e => { e.preventDefault(); const i = $('#vtext'), t = i.value.trim(); i.value = ''; if (t) { hush(); again = false; run([t]); } });
   document.addEventListener('keydown', e => {
@@ -205,5 +254,5 @@ function makeVoice(h) {
     if (e.key === 'Tab') { const f = [...box.querySelectorAll('button,input')].filter(x => x.offsetParent), a = f[0], z = f.at(-1); if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden && open) { hush(); setState('idle'); } });
-  return { close, parse };
+  return { close, parse, chips, reset() { halt(); AI.forget(); pending = null; quiz = false; bub.hidden = true; clearTimeout(gone); $('#dtext').value = ''; } };
 }

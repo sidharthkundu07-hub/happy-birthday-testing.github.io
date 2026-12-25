@@ -151,7 +151,7 @@ const makeViews = () => ({
   },
   more() {
     const a = [['ideas', 'Ideas for later', 'Park new projects so they stop distracting you.'], ['backup', 'Reminders and backup', 'Calendar reminders, backup, moving to a new phone.']];
-    return `<div class="band"><h1>More</h1><ul class="links">${a.map(([k, t, d]) => `<li><a href="#${k}"><b>${t}</b><span class="soft">${d}</span></a></li>`).join('')}</ul>${touchOK || touch() ? `<section style="margin-bottom:28px"><h2>Fingerprint</h2><p class="soft">${touch() ? 'On. Your code still works if the fingerprint does not.' : 'Open the app with your fingerprint. Your code stays as a backup.'}</p><button class="btn ${touch() ? '' : 'main'}" type="button" data-a="${touch() ? 'touchOff' : 'touchOn'}">${touch() ? 'Turn off' : 'Turn on fingerprint'}</button></section>` : ''}<button class="btn" type="button" data-a="lock">Lock now</button><p class="soft small" style="margin-top:12px">It also locks when you close it, or after ten minutes away.</p></div>`;
+    return `<div class="band"><h1>More</h1><ul class="links">${a.map(([k, t, d]) => `<li><a href="#${k}"><b>${t}</b><span class="soft">${d}</span></a></li>`).join('')}</ul>${touchOK || touch() ? `<section style="margin-bottom:28px"><h2>Fingerprint</h2><p class="soft">${touch() ? 'On. Your code still works if the fingerprint does not.' : 'Open the app with your fingerprint. Your code stays as a backup.'}</p><button class="btn ${touch() ? '' : 'main'}" type="button" data-a="${touch() ? 'touchOff' : 'touchOn'}">${touch() ? 'Turn off' : 'Turn on fingerprint'}</button></section>` : ''}<section style="margin-bottom:28px"><h2>AI assistant</h2><p class="soft">${AI.on() ? 'On. Ask doubts, or tell it what to change, in your own words. Each question goes to OpenAI with a short summary of your plan. Notes, ideas and your to-do list are not sent.' : 'Lets the assistant explain doubts and understand anything you say. It needs an OpenAI key, which costs a little money, so set it up with a parent.'}</p><div class="row"><button class="btn ${AI.on() ? '' : 'main'}" type="button" data-a="aiOn">${AI.on() ? 'Change key' : 'Turn on AI'}</button>${AI.on() ? '<button class="btn" type="button" data-a="aiOff">Turn off</button>' : ''}</div></section><button class="btn" type="button" data-a="lock">Lock now</button><p class="soft small" style="margin-top:12px">It also locks when you close it, or after ten minutes away.</p></div>`;
   },
   ideas() {
     return `<div class="band"><h1>Ideas for later</h1><p class="soft">New projects go here first. If one still matters in a month, turn it into a goal.</p><div style="max-width:640px">${ideaForm()}</div>${S.ideas.length ? `<ul style="margin-top:28px">${S.ideas.map(i => `<li class="step" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(i.t)}</b><div class="meta">Added ${nice(i.at)}</div></div><div class="row"><button class="btn quiet" type="button" data-a="promote" data-id="${i.id}">Make it a goal</button><button class="btn quiet" type="button" data-a="dropIdea" data-id="${i.id}">Delete</button></div></li>`).join('')}</ul>` : '<p style="margin-top:28px">Nothing parked yet.</p>'}</div>`;
@@ -175,7 +175,7 @@ function render() {
   const h = location.hash.slice(1) || 'today', g = h.startsWith('g-') && goal(h.slice(2)), v = g ? 'goal' : (h !== 'goal' && Object.hasOwn(views, h)) ? h : h.startsWith('g-') ? 'goals' : 'today';
   const act = document.activeElement, keep = act?.dataset?.a && main.contains(act) ? `[data-a="${act.dataset.a}"]${act.dataset.id ? `[data-id="${act.dataset.id}"]` : ''}${act.dataset.v ? `[data-v="${act.dataset.v}"]` : ''}` : '';
   const drafts = ['idea', 'todo'].map(i => [i, $('#' + i)?.value]).filter(x => x[1]);
-  main.innerHTML = views[v](g);
+  main.innerHTML = views[v](g); document.body.classList.toggle('sitting', !!$('.exam-on')); voice?.chips();
   const tab = $('.tabs [aria-current]'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft - 60;
   if (last === h) for (const [i, v] of drafts) if ($('#' + i)) $('#' + i).value = v;
   document.querySelectorAll('nav a').forEach(a => a.hash === '#' + (v === 'goal' ? 'goals' : ['cards', 'paper', 'syllabus', 'scores', 'mistakes', 'tips', 'setup'].includes(v) ? 'study' : ['ideas', 'backup'].includes(v) ? 'more' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -242,6 +242,15 @@ const acts = {
   stopTimer() { T = null; timer$.keep(); },
   doneTimer() { const id = T.id, b = S.study.day.blocks.find(b => b.id === id); T = null; timer$.keep(); if (b && !b.done) acts.blk(id); else if (!b) toast('That block has been replanned. Tick it on the timetable if you finished it.'); },
   lock() { lock(); },
+  aiOn() {
+    ask('Turn on AI', `<p>OpenAI allows ages 13 to 17 only with a parent's permission, so do this together.</p><ol class="steps"><li>A parent makes an account at <a href="https://platform.openai.com" target="_blank" rel="noopener">platform.openai.com</a>.</li><li>Under Billing, add 5 dollars and turn off auto-reload.</li><li>Under API keys, make a new key used only here.</li><li>Paste it below. Never send it to anyone.</li></ol><label for="aik">OpenAI key<input id="aik" name="k" type="password" required autocomplete="off" spellcheck="false" pattern="\\s*sk-[\\w\\-]{20,}\\s*" title="It starts with sk-"></label><p class="soft small">The key is saved only on this device. It is not in your backups.</p>`, async f => {
+      toast('Checking the key'); const r = await AI.check(f.k); if (!S) return;
+      if (r === 'bad') return toast('OpenAI did not accept that key. Copy it again.');
+      if (!AI.setKey(f.k)) return toast('This browser is blocking storage, so the key was not saved.');
+      voice.chips(); render(); toast(r === 'ok' ? 'AI is on. Ask it anything.' : 'Key saved, but I could not check it. Try a question.');
+    }, { ok: 'Turn on' });
+  },
+  aiOff() { AI.setKey(''); AI.forget(); voice.chips(); render(); toast('AI is off and the key is removed from this device'); },
   touchOn() { touchOn(); }, touchOff() { try { localStorage.removeItem(TOUCH); } catch {} render(); toast('Fingerprint turned off'); },
   tick(id) { const { g, p } = findStep(id); change(p.done ? 'Marked as not done' : 'Done', () => { p.done = p.done ? '' : today(); g.touched = today(); }); },
   editStep(id) { const { g, p } = findStep(id); ask('Edit step', stepFields(p), f => change('Saved', () => { Object.assign(p, f); g.touched = today(); }), { del: () => change('Step deleted', () => g.steps = g.steps.filter(x => x !== p)) }); },
@@ -315,7 +324,9 @@ function start(text) {
   PLAN = JSON.parse(text);
   study ??= makeStudy({ get S() { return S; }, esc, uid, today, gap, plus, nice, fmt, count, change, ask, isDate, render, toast, quiet, beep, wakeAudio, acts, timer: timer$ });
   views ??= makeViews(); for (const k in study.acts) acts[k] = study.acts[k];
-  voice ??= makeVoice({ get S() { return S; }, esc, uid, today, gap, nice, fmt, count, change, isDate, render, toast, study, acts, timer: timer$, canUndo: () => !!past });
+  voice ??= makeVoice({ get S() { return S; }, esc, uid, today, gap, nice, fmt, count, change, isDate, render, toast, study, acts, timer: timer$, canUndo: () => !!past, mark: () => past, hush: () => { toastEl.hidden = true; },
+    group(fn) { const before = JSON.stringify(S); fn(); if (S && JSON.stringify(S) !== before) past = before; } });
+  voice.chips();
   load(); S.todos = S.todos.filter(t => !t.done || t.done === today()); study.sync(); save();
   document.documentElement.classList.remove('locked'); gate.hidden = true; render();
   try { T = JSON.parse(ses.get(TK)); } catch { T = null; } timer$.keep();
@@ -323,7 +334,7 @@ function start(text) {
   navigator.storage?.persist?.().catch(() => {});
 }
 function lock() {
-  voice?.close();
+  voice?.close(); voice?.reset();
   ses.set(OPEN, null); if (dlg.open) dlg.close(); main.innerHTML = ''; toastEl.hidden = true; past = null; S = null; last = '';
   T = null; clearInterval(beat); bar.hidden = true; document.body.classList.remove('timing'); document.title = 'After March';
   document.documentElement.classList.add('locked'); gate.hidden = false; code.value = ''; gmsg.textContent = ''; showTouch(); (touch() ? tbtn : code).focus();
